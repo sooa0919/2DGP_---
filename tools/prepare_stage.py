@@ -63,9 +63,7 @@ def main():
     for name, bounds in REGIONS.items():
         save(name, sheets['color_system'], bounds)
     door = sheets['color_system'].crop(REGIONS['door'])
-    colored_door = ImageOps.colorize(ImageOps.grayscale(door), (62, 47, 26), (223, 193, 118)).convert('RGBA')
-    colored_door.putalpha(door.getchannel('A'))
-    colored_door.save(folder / 'door_on.png')
+    door.save(folder / 'door_on.png')
     ceiling_bounds = (3850, 515, 3935, 610)
     save('source_ceiling', terrain, ceiling_bounds)
     objects = grayscale(sheets['object'])
@@ -80,11 +78,18 @@ def main():
         sheets['object'].crop(bounds).save(folder / f'objects_color_{index}.png')
     # This source belongs to tile.png itself. Switch only its original colors;
     # both versions have exactly the same terrain shape and alpha.
+    source = terrain.crop(ceiling_bounds)
+    source_mask = Image.new('L', source.size)
+    # Keep only the cyan source colored, rather than its entire rectangular
+    # crop (which also included a piece of the right-hand cliff).
+    pixels = source.get_flattened_data() if hasattr(source, 'get_flattened_data') else source.getdata()
+    source_mask.putdata([255 if a and g > r + 10 and b > r + 10 else 0
+                         for r, g, b, a in pixels])
     colored_source = stage.copy()
-    colored_source.paste(terrain.crop(ceiling_bounds), ceiling_bounds[:2])
+    colored_source.paste(source, ceiling_bounds[:2], source_mask)
     colored_source.crop((3072, 0, 4096, 1008)).save(folder / 'stage_3_source.png')
     empty_source = terrain.copy()
-    empty_source.paste(stage.crop(ceiling_bounds), ceiling_bounds[:2])
+    empty_source.paste(stage.crop(ceiling_bounds), ceiling_bounds[:2], source_mask)
     empty_source.crop((3072, 0, 4096, 1008)).save(folder / 'stage_color_3_empty.png')
     # The central tree was previously traced by hand. Read its solid silhouette
     # directly from the clean tile layer, including the switch's curved ledge.

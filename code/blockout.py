@@ -6,6 +6,7 @@ from .settings import IMAGE_ROOT, SCREEN_WIDTH, SCREEN_HEIGHT
 from .diamond import DiamondRenderer
 from .stage_art import StageArt
 from .door_effect import DoorEffectRenderer
+from .forest_lighting import ForestLighting
 
 
 class ForestBlockout:
@@ -20,6 +21,7 @@ class ForestBlockout:
         self.diamonds = DiamondRenderer()
         self.stage = StageArt(level)
         self.door_effect = DoorEffectRenderer()
+        self.lighting = ForestLighting()
         self.time = 0.0
         self.scroll_rates = (0, .12, .24, .4, .6)
 
@@ -53,3 +55,4 @@ class ForestBlockout:
     def draw_overlay(self, camera_x, player, camera_y=0):
         self.stage.draw_water(camera_x, camera_y)
         self.door_effect.draw(self.level.door_effect, camera_x, camera_y)
+        self.lighting.draw(self.level, camera_x, camera_y, self.time)

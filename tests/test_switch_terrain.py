@@ -57,11 +57,8 @@ class SwitchTerrainTests(unittest.TestCase):
         self.assertTrue(ColorSystem().interact_at(3060, 655, level, player))
         self.assertTrue(level.door_switch.active)
 
-    def test_colored_door_preserves_silhouette_and_has_warm_color(self):
+    def test_open_door_uses_original_colors_and_preserves_silhouette(self):
         folder = ROOT / 'image/background/stage1'
         with Image.open(folder / 'door.png') as gray, Image.open(folder / 'door_on.png') as colored:
             self.assertIsNone(ImageChops.difference(gray.getchannel('A'), colored.getchannel('A')).getbbox())
-            r, g, b, a = colored.getpixel((35, 180))
-            self.assertGreater(a, 200)
-            self.assertGreater(r, g)
-            self.assertGreater(g, b)
+            self.assertIsNone(ImageChops.difference(gray.convert('RGB'), colored.convert('RGB')).getbbox())

@@ -13,6 +13,19 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class StageArtTests(unittest.TestCase):
+    def test_right_cliff_stays_gray_outside_the_cyan_source(self):
+        folder = ROOT / 'image/background/stage1'
+        with Image.open(folder / 'stage_3_source.png') as image:
+            pixels = np.array(image)
+        colorful = ((pixels[:, :, 0] != pixels[:, :, 1]) |
+                    (pixels[:, :, 1] != pixels[:, :, 2])) & (pixels[:, :, 3] > 0)
+        self.assertTrue(colorful.any())
+        selected = pixels[colorful].astype(int)
+        self.assertTrue((selected[:, 1] > selected[:, 0] + 10).all())
+        self.assertTrue((selected[:, 2] > selected[:, 0] + 10).all())
+        y, x = np.nonzero(colorful)
+        self.assertTrue(((x >= 3850-3072) & (x < 3935-3072) & (y >= 515) & (y < 610)).all())
+
     def test_water_overlay_is_hidden_by_tiles_without_changing_tile_alpha(self):
         import json
         folder = ROOT / 'image/background/stage1'
