@@ -46,6 +46,13 @@ def main():
         render(1900, 100, collisions=True).save(out / 'middle_collision.png')
         render(2944, 360, collisions=True).save(out / 'end_collision.png')
         render(2944, 200).save(out / 'gray_map_colored_sources.png')
+        lighting_frames = []
+        for _ in range(30):
+            bg.update(.12)
+            lighting_frames.append(render(2944, 200).resize((864, 486), Image.Resampling.LANCZOS))
+        lighting_frames[0].save(out / 'forest_lighting.gif', append_images=lighting_frames[1:],
+                                save_all=True, duration=120, loop=0)
+        bg.time = 0
         level.vines[0].active = True
         render().save(out / 'temporary_green_vine.png')
         level.vines[0].active = False
@@ -70,17 +77,20 @@ def main():
         frames = []
         for _ in range(52):
             level.update(.1, player)
+            bg.update(.1)
             camera_y = min(360, max(0, player.y - 324))
             frames.append(render(2944, camera_y))
         frames[-1].save(out / 'elevator_up.png')
         level.elevator_switch.active = False
         for _ in range(52):
             level.update(.1, player)
+            bg.update(.1)
             camera_y = min(360, max(0, player.y - 324))
             frames.append(render(2944, camera_y))
         frames[0].save(out / 'elevator.gif', append_images=frames[1:],
                         save_all=True, duration=100, loop=0)
         player.enter_level(level)
+        bg.time = 0
         player.x = 3060
         floor = max(p.top for p in level.platforms if p.left <= player.x < p.right and p.top < 700)
         player.y = floor + player.FOOT_OFFSET
@@ -91,6 +101,7 @@ def main():
         level.door_switch.active = True
         for i in range(112):
             level.update(1 / 30, player)
+            bg.update(1 / 30)
             camera.follow(*level.camera_target(player), 1 / 30)
             shot = render(*camera.view_position(*level.door_effect.shake_offset))
             frames.append(shot.resize((864, 486), Image.Resampling.LANCZOS))
