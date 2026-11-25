@@ -43,6 +43,7 @@ class ForestLightingTests(unittest.TestCase):
         platforms = self.level.collision_platforms()
         self.lighting.draw(self.level, 0, 0, 3)
         self.lighting.shade.draw.assert_called_once_with(576, 324, 1152, 648)
+        self.lighting.canopy.draw.assert_called_once()
         self.assertEqual(self.level.collision_platforms(), platforms)
         self.assertFalse(self.level.upper_lamp.active)
         self.assertTrue(all(not water.has_blue for water in self.level.water))

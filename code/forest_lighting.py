@@ -10,6 +10,7 @@ class ForestLighting:
     def __init__(self):
         folder = IMAGE_ROOT / 'effects'
         self.shade = pico2d.load_image(str(folder / 'forest_shade.png'))
+        self.canopy = pico2d.load_image(str(folder / 'forest_canopy.png'))
         self.sunray = pico2d.load_image(str(folder / 'forest_sunray.png'))
         self.glows = {name: pico2d.load_image(str(folder / f'forest_glow_{name}.png'))
                       for name in ('yellow', 'blue', 'green', 'neutral')}
@@ -25,12 +26,14 @@ class ForestLighting:
 
     def draw(self, level, camera_x, camera_y, time):
         self.shade.draw(SCREEN_WIDTH/2, SCREEN_HEIGHT/2, SCREEN_WIDTH, SCREEN_HEIGHT)
+        self.canopy.draw(SCREEN_WIDTH/2+math.sin(time*.24)*12,
+                         SCREEN_HEIGHT/2+math.cos(time*.19)*7, SCREEN_WIDTH+48, SCREEN_HEIGHT+32)
         scroll = camera_x * .09 % 480
         for i in range(-1, 4):
             x = i*480 + 140 - scroll + math.sin(time*.35 + i*1.3)*28
             if x < -160 or x > SCREEN_WIDTH+160:
                 continue
-            self.sunray.opacify(.13 + .025 * math.sin(time*.7 + i*1.4))
+            self.sunray.opacify(.38 + .065 * math.sin(time*.7 + i*1.4))
             self.sunray.draw(x, SCREEN_HEIGHT/2 + 80 + math.sin(time*.21+i)*8,
                              300 + 10*math.sin(time*.4+i), SCREEN_HEIGHT*1.5)
         self.sunray.opacify(1)

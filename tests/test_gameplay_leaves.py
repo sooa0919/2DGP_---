@@ -31,6 +31,7 @@ class GameplayLeavesTests(unittest.TestCase):
                     self.assertLessEqual(height, 17)
 
     def test_motion_is_independent_of_frame_rate_and_draw_does_not_advance_it(self):
+        self.leaves.colored = True
         leaf = self.leaves.front[0]
         poses = []
         for fps in (30, 60, 120):
@@ -44,6 +45,23 @@ class GameplayLeavesTests(unittest.TestCase):
         self.leaves.front_image.clip_composite_draw.reset_mock()
         self.leaves.draw_foreground(0, 0, 2)
         self.assertEqual(first, self.leaves.front_image.clip_composite_draw.call_args_list)
+
+    def test_gray_mode_uses_gray_leaves_in_both_depths(self):
+        leaves = self.leaves
+        leaves.draw_background(0, 0, 1)
+        leaves.draw_foreground(0, 0, 1)
+        self.assertTrue(leaves.gray_image.clip_composite_draw.called)
+        leaves.back_image.clip_composite_draw.assert_not_called()
+        leaves.front_image.clip_composite_draw.assert_not_called()
+        leaves.colored = True
+        leaves.draw_background(0, 0, 1)
+        leaves.draw_foreground(0, 0, 1)
+        self.assertTrue(leaves.back_image.clip_composite_draw.called)
+        self.assertTrue(leaves.front_image.clip_composite_draw.called)
+        with Image.open(ROOT / 'image/effects/gameplay_leaves_gray.png') as image:
+            pixels = np.array(image)
+        self.assertTrue((pixels[:, :, 0] == pixels[:, :, 1]).all())
+        self.assertTrue((pixels[:, :, 1] == pixels[:, :, 2]).all())
 
     def test_background_is_less_saturated_with_same_transparency(self):
         with Image.open(ROOT / 'image/effects/gameplay_leaves.png') as front_image, \

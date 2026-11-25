@@ -29,6 +29,8 @@ class GameplayLeaves:
         folder = IMAGE_ROOT / 'effects'
         self.back_image = load_smooth_image(str(folder / 'gameplay_leaves_back.png'))
         self.front_image = load_smooth_image(str(folder / 'gameplay_leaves.png'))
+        self.gray_image = load_smooth_image(str(folder / 'gameplay_leaves_gray.png'))
+        self.colored = False
         self.back = self.make_leaves(35, 7, False, 921)
         self.front = self.make_leaves(18, 6, True, 1743)
 
@@ -59,6 +61,8 @@ class GameplayLeaves:
 
     def draw_layer(self, camera_x, camera_y, time, foreground):
         image = self.front_image if foreground else self.back_image
+        if not self.colored:
+            image = self.gray_image
         image.opacify(1.0 if foreground else .60)
         for leaf in self.front if foreground else self.back:
             x, y, angle, width, height = self.pose(leaf, time, camera_x, camera_y, foreground)

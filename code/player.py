@@ -241,7 +241,7 @@ class Player:
             self.state, self.frame = state, float(start)
         self.frame = start + (self.frame - start + self.ANIMATION_FPS[state] * dt) % (end - start)
 
-    def draw(self, camera_x, camera_y=0):
+    def draw(self, camera_x, camera_y=0, opacity=1.0):
         image = self.current_images[self.state]
         columns = image.w // self.SIZE
         row, column = divmod(int(self.frame), columns)
@@ -253,11 +253,15 @@ class Player:
             self.JUMP_FOOT_ROWS if self.state in ("jump", "fall") else (self.SIZE,))
         foot_row = foot_rows[int(self.frame) % len(foot_rows)]
         draw_y = self.bottom + draw_size / 2 - (self.SIZE - foot_row) * draw_size / self.SIZE
+        if opacity != 1:
+            image.opacify(opacity)
         image.clip_composite_draw(
             column * self.SIZE, image.h - (row + 1) * self.SIZE,
             self.SIZE, self.SIZE, 0, "h" if flip else "",
             round(self.x - camera_x), round(draw_y - camera_y), draw_size, draw_size,
         )
+        if opacity != 1:
+            image.opacify(1)
 
     @property
     def current_images(self):

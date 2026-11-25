@@ -111,7 +111,7 @@ class IllustratedStageTests(unittest.TestCase):
         self.player.enter_level(self.level)
         self.assertTrue(all(source.active for source in sources))
 
-    def test_colored_water_is_transparent_and_draws_above_the_player(self):
+    def test_water_keeps_original_opacity_and_draws_above_the_player(self):
         from code.blockout import ForestBlockout
         with patch('pico2d.load_image', return_value=Mock(w=1024, h=1008)):
             bg = ForestBlockout(self.level)
@@ -123,7 +123,7 @@ class IllustratedStageTests(unittest.TestCase):
             bg.draw_overlay(0, self.player)
             self.assertGreater(len(sprites.call_args_list), water_calls)
             water = [c for c in sprites.call_args_list if c.args[0].startswith('water')][-1]
-            self.assertEqual(water.kwargs['opacity'], .3)
+            self.assertEqual(water.kwargs['opacity'], 1.0)
             self.assertFalse(water.kwargs['gray'])
             self.level.water[0].has_blue = False
             bg.draw_overlay(0, self.player)

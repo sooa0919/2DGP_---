@@ -15,17 +15,28 @@ def main():
     for y in range(288):
         for x in range(512):
             radius = min(1, math.hypot((x-256)/320, (y-144)/220))
-            pixels.append((14, 42, 25, round(24 + 35 * radius ** 1.7)))
+            pixels.append((10, 32, 18, round(42 + 65 * radius ** 1.55)))
     shade.putdata(pixels)
     shade.save(folder / 'forest_shade.png')
+    canopy = Image.new('RGBA', (512, 288))
+    patches = ((45, 38, 85, 38), (185, 28, 90, 55), (350, 0, 80, 35),
+               (475, 70, 85, 65), (100, 230, 70, 45), (330, 260, 120, 40))
+    pixels = []
+    for y in range(288):
+        for x in range(512):
+            density = max(math.exp(-.5*((x-cx)/rx)**2-.5*((y-cy)/ry)**2)
+                          for cx, cy, rx, ry in patches)
+            pixels.append((8, 28, 13, round(42*density)))
+    canopy.putdata(pixels)
+    canopy.save(folder / 'forest_canopy.png')
     sun = Image.new('RGBA', (256, 512))
     pixels = []
     for y in range(512):
         t = y / 511
-        center, width = 65 + 110 * t, 7 + 31 * t
+        center, width = 65 + 110 * t, 11 + 34 * t
         for x in range(256):
             profile = math.exp(-.5 * ((x-center)/width) ** 2)
-            alpha = round(165 * profile * (1-t) ** .65)
+            alpha = round(225 * profile * (1-t) ** .5)
             pixels.append((228, 242, 186, alpha))
     sun.putdata(pixels)
     sun.save(folder / 'forest_sunray.png')

@@ -45,6 +45,7 @@ class ForestBlockout:
         height = max(SCREEN_HEIGHT, self.level.height)
         width = round(height * SCREEN_WIDTH / SCREEN_HEIGHT)
         self.stage.colored = self.colored
+        self.leaves.colored = self.colored
         for layer, rate in zip(self.color_layers if self.colored else self.layers, self.scroll_rates):
             offset = round(camera_x * rate) % width
             for start in (-offset, width - offset):
@@ -57,6 +58,10 @@ class ForestBlockout:
 
     def draw_overlay(self, camera_x, player, camera_y=0):
         self.stage.draw_water(camera_x, camera_y)
+        # Water keeps its full source color. Revealing only the character's
+        # own alpha silhouette avoids making the rest of the water see-through.
+        if player is not None and player.in_water:
+            player.draw(camera_x, camera_y, opacity=.65)
         self.door_effect.draw(self.level.door_effect, camera_x, camera_y)
         self.lighting.draw(self.level, camera_x, camera_y, self.time)
         self.leaves.draw_foreground(camera_x, camera_y, self.time)

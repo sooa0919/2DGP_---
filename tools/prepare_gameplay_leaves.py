@@ -1,7 +1,7 @@
 """Draw small game-native leaf sprites independently of the title GIF."""
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageEnhance
+from PIL import Image, ImageDraw, ImageEnhance, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
 WIDTH, HEIGHT, PADDING = 64, 48, 4
@@ -46,6 +46,9 @@ def main():
     background = ImageEnhance.Color(sheet).enhance(.6)
     background.putalpha(sheet.getchannel('A'))
     background.save(folder / 'gameplay_leaves_back.png')
+    gray = ImageOps.grayscale(sheet).convert('RGBA')
+    gray.putalpha(sheet.getchannel('A'))
+    gray.save(folder / 'gameplay_leaves_gray.png')
 
 
 if __name__ == '__main__':

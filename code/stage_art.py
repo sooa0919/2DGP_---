@@ -113,9 +113,9 @@ class StageArt:
         fall, pool = self.level.water
         frame = int((fall.animation_time + 1e-9) / .22) % 3 + 1 if fall.has_blue else 1
         self.sprite(f'water{frame}', camera_x, camera_y, gray=not fall.has_blue,
-                    opacity=.3 if fall.has_blue else 1.0)
+                    opacity=1.0)
         self.sprite('pool', camera_x, camera_y, gray=not pool.has_blue,
-                    opacity=.3 if pool.has_blue else 1.0)
+                    opacity=1.0)
 
     def draw_temporary_vines(self, camera_x, camera_y):
         for vine in self.level.vines:
