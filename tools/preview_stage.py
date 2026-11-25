@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from PIL import Image, ImageDraw
+import pico2d
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from tools import preview_levels as renderer
@@ -33,6 +34,12 @@ def main():
                 draw = ImageDraw.Draw(renderer.canvas)
                 for p in level.collision_platforms():
                     if p.right < x or p.left > x + 1152:
+                        continue
+                    if hasattr(p, 'surface_y'):
+                        middle = (p.left+p.right)/2
+                        draw.line(((p.left-x, 648-p.bottom+y), (p.left-x, 648-p.surface_y(p.left)+y),
+                                   (middle-x, 648-p.surface_y(middle)+y), (p.right-x, 648-p.surface_y(p.right)+y),
+                                   (p.right-x, 648-p.bottom+y)), fill=(255, 60, 80), width=1)
                         continue
                     draw.rectangle((p.left-x, 648-p.top+y, p.right-x, 648-p.bottom+y),
                                    outline=(255, 60, 80), width=1)
@@ -92,7 +99,7 @@ def main():
         player.enter_level(level)
         bg.time = 0
         player.x = 3060
-        floor = max(p.top for p in level.platforms if p.left <= player.x < p.right and p.top < 700)
+        floor = max(p.surface_y(player.x) for p in level.platforms if p.left <= player.x < p.right and p.top < 700)
         player.y = floor + player.FOOT_OFFSET
         camera = Camera(1152, level.width, level.height)
         camera.snap_to(player.x, player.y)
@@ -111,6 +118,24 @@ def main():
                 shot.save(out / 'door_half_open.png')
         frames[0].save(out / 'door_opening.gif', append_images=frames[1:],
                         save_all=True, duration=33, loop=0)
+
+        player.enter_level(level)
+        player.x = 2580
+        player.y = max(p.surface_y(player.x) for p in level.platforms
+                       if p.left <= player.x < p.right and p.center_top < 700) + player.FOOT_OFFSET
+        player.grounded = True
+        frames = []
+        for key in (pico2d.SDLK_d, pico2d.SDLK_a):
+            player.keys = {key}
+            for _ in range(40):
+                for _ in range(3):
+                    player.update(1/60)
+                    level.update(1/60, player)
+                    bg.update(1/60)
+                camera.snap_to(player.x, player.y)
+                frames.append(render(*camera.view_position()).resize((864, 486), Image.Resampling.LANCZOS))
+        frames[0].save(out / 'slope_walk.gif', append_images=frames[1:],
+                       save_all=True, duration=50, loop=0)
 
 
 if __name__ == '__main__':
