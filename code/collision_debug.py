@@ -26,6 +26,14 @@ class CollisionDebug:
         bottom, top = item.bottom - camera_y, item.top - camera_y
         if right < 0 or left > SCREEN_WIDTH or top < 0 or bottom > SCREEN_HEIGHT:
             return
+        if hasattr(item, 'surface_y'):
+            middle = (item.left+item.right)/2
+            points = ((left, bottom), (left, item.surface_y(item.left)-camera_y),
+                      (middle-camera_x, item.surface_y(middle)-camera_y),
+                      (right, item.surface_y(item.right)-camera_y), (right, bottom), (left, bottom))
+            for a, b in zip(points, points[1:]):
+                pico2d.draw_line(round(a[0]), round(a[1]), round(b[0]), round(b[1]), *color)
+            return
         pico2d.draw_rectangle(round(left), round(bottom), round(right), round(top),
                               *color, filled=False)
 

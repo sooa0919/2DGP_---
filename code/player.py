@@ -169,11 +169,29 @@ class Player:
         solids = [p for p in candidates
                   if p not in self.ignored_platforms]
         old_x = self.x
+        old_floor = self.bottom
         speed = self.SPEED * (0.7 if self.in_water else 1.0)
         self.x = max(self.HALF_WIDTH, min(self.x + dx * speed * dt, self.level.width - self.HALF_WIDTH))
         step_height = getattr(self.level, 'step_height', 0)
+        ramp_spans = set()
+        terrain_start = (self.level.terrain_surface(old_x, old_floor, 3)
+                         if hasattr(self.level, 'terrain_surface') and was_grounded else None)
+        if terrain_start is not None and dx:
+            floor, ramp_spans = self.level.walk_terrain(old_x, self.x, old_floor)
+            if floor is not None:
+                rise = floor - self.bottom
+                blocked = any(not p.one_way and p.right > self.left and p.left < self.right
+                              and self.top-.01 <= p.bottom < self.top+max(0, rise) for p in solids)
+                if not blocked:
+                    self.y = floor + self.FOOT_OFFSET
+                    _, ahead = self.level.walk_terrain(self.x, self.x+dx*self.HALF_WIDTH, floor)
+                    ramp_spans.update(ahead)
+                else:
+                    ramp_spans.clear()
+                    self.x = old_x
         if self.grounded and dx and step_height:
             steps = [p.top for p in solids if not p.one_way
+                     and not hasattr(p, 'surface_y')
                      and self.right > p.left and self.left < p.right
                      and self.bottom < p.top <= self.bottom + step_height
                      and p.bottom < self.top]
@@ -185,7 +203,7 @@ class Player:
                 if not blocked:
                     self.y += rise
         for p in solids:
-            if p.one_way:
+            if p.one_way or p in ramp_spans:
                 continue
             if self.top <= p.bottom + 0.01 or self.bottom >= p.top - 0.01:
                 continue
@@ -194,6 +212,10 @@ class Player:
                     self.x = min(self.x, p.left - self.HALF_WIDTH)
                 elif dx < 0 and old_x - self.HALF_WIDTH >= p.right - 0.01:
                     self.x = max(self.x, p.right + self.HALF_WIDTH)
+        if ramp_spans and terrain_start is not None:
+            surface = self.level.terrain_surface(self.x, self.bottom, step_height)
+            if surface is not None:
+                self.y = surface[1] + self.FOOT_OFFSET
         old_bottom, old_top = self.bottom, self.top
         gravity = self.GRAVITY
         self.y += self.velocity_y * dt - gravity * dt * dt / 2
@@ -202,19 +224,27 @@ class Player:
         for p in solids:
             if self.right <= p.left or self.left >= p.right:
                 continue
-            if self.velocity_y <= 0 and old_bottom >= p.top - 0.01 and self.bottom <= p.top:
-                if self.x + self.FOOT_HALF_WIDTH > p.left and self.x - self.FOOT_HALF_WIDTH < p.right:
-                    self.y = p.top + self.FOOT_OFFSET
+            terrain = hasattr(p, 'surface_y')
+            floor = p.surface_y(self.x) if terrain else p.top
+            foot_overlaps = (p.left <= self.x < p.right if terrain else
+                             self.x + self.FOOT_HALF_WIDTH > p.left and self.x - self.FOOT_HALF_WIDTH < p.right)
+            if self.velocity_y <= 0 and old_bottom >= floor - 0.01 and self.bottom <= floor:
+                if foot_overlaps:
+                    self.y = floor + self.FOOT_OFFSET
                     self.velocity_y = 0.0
                     self.grounded = True
             elif not p.one_way and self.velocity_y > 0 and old_top <= p.bottom + 0.01 and self.top >= p.bottom:
                 self.y = p.bottom - self.TOP_OFFSET
                 self.velocity_y = 0.0
         if step_height and was_grounded and not self.grounded and self.velocity_y <= 0:
-            supports = [p.top for p in solids
-                        if self.x + self.FOOT_HALF_WIDTH > p.left
-                        and self.x - self.FOOT_HALF_WIDTH < p.right
-                        and 0 <= self.bottom - p.top <= step_height]
+            supports = []
+            for p in solids:
+                terrain = hasattr(p, 'surface_y')
+                floor = p.surface_y(self.x) if terrain else p.top
+                overlaps = (p.left <= self.x < p.right if terrain else
+                            self.x + self.FOOT_HALF_WIDTH > p.left and self.x - self.FOOT_HALF_WIDTH < p.right)
+                if overlaps and 0 <= self.bottom-floor <= step_height:
+                    supports.append(floor)
             if supports:
                 self.y = max(supports) + self.FOOT_OFFSET
                 self.velocity_y = 0
@@ -281,7 +311,7 @@ class Player:
                         and p.top > self.bottom and p.bottom < self.top]
             if not touching:
                 return
-            if pool.is_waterfall:
+            if pool.is_waterfall and self.bottom >= 96:
                 left = min(p.left for p in touching) - self.HALF_WIDTH
                 right = max(p.right for p in touching) + self.HALF_WIDTH
                 self.x = min((left, right), key=lambda x: abs(x - self.x))

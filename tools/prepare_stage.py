@@ -91,34 +91,13 @@ def main():
     empty_source = terrain.copy()
     empty_source.paste(stage.crop(ceiling_bounds), ceiling_bounds[:2], source_mask)
     empty_source.crop((3072, 0, 4096, 1008)).save(folder / 'stage_color_3_empty.png')
-    # The central tree was previously traced by hand. Read its solid silhouette
-    # directly from the clean tile layer, including the switch's curved ledge.
-    alpha = terrain.getchannel('A')
-    colliders = []
-    previous = {}
-    for left in range(2400, 3500, 4):
-        runs = []
-        start = None
-        for y in range(609):
-            solid = y < 608 and alpha.getpixel((left + 2, y)) >= 160
-            if solid and start is None:
-                start = y
-            elif not solid and start is not None:
-                if y - start >= 12:  # Ignore detached decorative specks/shoots.
-                    runs.append((1008 - y, 1008 - start))
-                start = None
-        current = {}
-        for bottom, top in runs:
-            key = (bottom, top)
-            old = previous.get(key)
-            if old is not None:
-                colliders[old][2] = left + 4
-                current[key] = old
-            else:
-                current[key] = len(colliders)
-                colliders.append([left, bottom, left + 4, top])
-        previous = current
-    (folder / 'central_tree_collision.json').write_text(json.dumps(colliders), encoding='utf-8')
+    try:
+        from tools.terrain_mask import solid_mask, spans
+    except ModuleNotFoundError:
+        from terrain_mask import solid_mask, spans
+    mask = solid_mask(terrain)
+    (folder / 'terrain_collision.json').write_text(json.dumps(spans(mask)), encoding='utf-8')
+    mask.save(folder / 'terrain_collision_mask.png')
     (folder / 'layout.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
 
 

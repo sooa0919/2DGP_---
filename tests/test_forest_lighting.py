@@ -1,5 +1,8 @@
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
+import numpy as np
+from PIL import Image
 
 from code.forest_lighting import ForestLighting
 from code.illustrated_level import IllustratedLevel
@@ -43,8 +46,26 @@ class ForestLightingTests(unittest.TestCase):
         platforms = self.level.collision_platforms()
         self.lighting.draw(self.level, 0, 0, 3)
         self.lighting.shade.draw.assert_called_once_with(576, 324, 1152, 648)
-        self.lighting.canopy.draw.assert_called_once()
+        self.assertTrue(any(image.clip_draw.called for image in self.lighting.object_shadows))
         self.assertEqual(self.level.collision_platforms(), platforms)
         self.assertFalse(self.level.upper_lamp.active)
         self.assertTrue(all(not water.has_blue for water in self.level.water))
         self.assertEqual(self.level.elevator.offset, 0)
+
+    def test_object_shadows_are_clipped_to_actual_terrain(self):
+        root = Path(__file__).resolve().parent.parent
+        alpha = Image.new('L', (4096, 1008))
+        for i in range(4):
+            with Image.open(root / f'image/effects/forest_object_shadow_{i}.png') as image:
+                alpha.paste(image.getchannel('A'), (i*1024, 0))
+        with Image.open(root / 'image/background/tile/tile.png') as image:
+            terrain = image.convert('RGBA').resize((4096, 1008), Image.Resampling.LANCZOS).getchannel('A')
+        shadow, receiver = np.array(alpha), np.array(terrain)
+        self.assertGreater((shadow > 0).sum(), 10000)
+        self.assertFalse(((shadow > 0) & (receiver == 0)).any())
+        self.assertTrue((shadow <= receiver).all())
+
+    def test_world_shadow_projection_follows_camera_without_screen_space_drift(self):
+        self.lighting.draw_object_shadows(300, 100)
+        call = self.lighting.object_shadows[0].clip_draw.call_args
+        self.assertEqual(call.args, (300, 100, 724, 648, 362, 324, 724, 648))

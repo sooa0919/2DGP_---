@@ -10,7 +10,7 @@ class ForestLighting:
     def __init__(self):
         folder = IMAGE_ROOT / 'effects'
         self.shade = pico2d.load_image(str(folder / 'forest_shade.png'))
-        self.canopy = pico2d.load_image(str(folder / 'forest_canopy.png'))
+        self.object_shadows = [pico2d.load_image(str(folder / f'forest_object_shadow_{i}.png')) for i in range(4)]
         self.sunray = pico2d.load_image(str(folder / 'forest_sunray.png'))
         self.glows = {name: pico2d.load_image(str(folder / f'forest_glow_{name}.png'))
                       for name in ('yellow', 'blue', 'green', 'neutral')}
@@ -26,8 +26,6 @@ class ForestLighting:
 
     def draw(self, level, camera_x, camera_y, time):
         self.shade.draw(SCREEN_WIDTH/2, SCREEN_HEIGHT/2, SCREEN_WIDTH, SCREEN_HEIGHT)
-        self.canopy.draw(SCREEN_WIDTH/2+math.sin(time*.24)*12,
-                         SCREEN_HEIGHT/2+math.cos(time*.19)*7, SCREEN_WIDTH+48, SCREEN_HEIGHT+32)
         scroll = camera_x * .09 % 480
         for i in range(-1, 4):
             x = i*480 + 140 - scroll + math.sin(time*.35 + i*1.3)*28
@@ -37,6 +35,7 @@ class ForestLighting:
             self.sunray.draw(x, SCREEN_HEIGHT/2 + 80 + math.sin(time*.21+i)*8,
                              300 + 10*math.sin(time*.4+i), SCREEN_HEIGHT*1.5)
         self.sunray.opacify(1)
+        self.draw_object_shadows(camera_x, camera_y)
         for i, source in enumerate(level.color_sources):
             color = (source.stored_color if hasattr(source, 'stored_color')
                      else 'blue' if source.has_blue else None)
@@ -55,3 +54,16 @@ class ForestLighting:
             if vine.active:
                 self.glow((vine.left+vine.stem_right)/2, vine.bottom+25, 'green', 100, .28,
                           camera_x, camera_y)
+
+    def draw_object_shadows(self, camera_x, camera_y):
+        camera_x, camera_y = round(camera_x), round(camera_y)
+        bottom, top = max(0, camera_y), min(1008, camera_y+SCREEN_HEIGHT)
+        if top <= bottom:
+            return
+        for i, image in enumerate(self.object_shadows):
+            origin = i*1024
+            left, right = max(origin, camera_x), min(origin+1024, camera_x+SCREEN_WIDTH)
+            if right > left:
+                image.clip_draw(left-origin, bottom, right-left, top-bottom,
+                                (left+right)/2-camera_x, (bottom+top)/2-camera_y,
+                                right-left, top-bottom)

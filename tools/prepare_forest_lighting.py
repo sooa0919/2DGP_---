@@ -2,7 +2,8 @@
 from pathlib import Path
 import math
 
-from PIL import Image
+import numpy as np
+from PIL import Image, ImageChops, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -18,17 +19,28 @@ def main():
             pixels.append((10, 32, 18, round(42 + 65 * radius ** 1.55)))
     shade.putdata(pixels)
     shade.save(folder / 'forest_shade.png')
-    canopy = Image.new('RGBA', (512, 288))
-    patches = ((45, 38, 85, 38), (185, 28, 90, 55), (350, 0, 80, 35),
-               (475, 70, 85, 65), (100, 230, 70, 45), (330, 260, 120, 40))
-    pixels = []
-    for y in range(288):
-        for x in range(512):
-            density = max(math.exp(-.5*((x-cx)/rx)**2-.5*((y-cy)/ry)**2)
-                          for cx, cy, rx, ry in patches)
-            pixels.append((8, 28, 13, round(42*density)))
-    canopy.putdata(pixels)
-    canopy.save(folder / 'forest_canopy.png')
+    with Image.open(ROOT / 'image/background/tile/object.png') as source:
+        objects = source.convert('RGBA').resize((1024, 252), Image.Resampling.LANCZOS)
+    with Image.open(ROOT / 'image/background/tile/tile.png') as source:
+        terrain = source.convert('RGBA').resize((4096, 1008), Image.Resampling.LANCZOS)
+    receivers = terrain.getchannel('A')
+    coarse_ground = np.asarray(receivers.resize((1024, 252), Image.Resampling.BOX), dtype=float)/255
+    blockers = np.asarray(objects.getchannel('A'), dtype=float)/255 * (1-coarse_ground)
+    field = np.zeros((252, 1024), dtype=float)
+    # Sun enters from the upper left. Actual tree/rock silhouettes project
+    # down-right in world space; camera movement never detaches their shadows.
+    for distance in range(1, 193):
+        dx, dy = round(distance*.55), distance
+        strength = .48 * (1-distance/193) ** .65
+        shifted = blockers[:-dy, :1024-dx] if dx else blockers[:-dy, :]
+        target = field[dy:, dx:] if dx else field[dy:, :]
+        np.maximum(target, shifted*strength, out=target)
+    alpha = Image.fromarray(np.rint(field*255).astype('uint8')).resize((4096, 1008), Image.Resampling.LANCZOS)
+    alpha = ImageChops.multiply(alpha.filter(ImageFilter.GaussianBlur(5)), receivers)
+    shadow = Image.new('RGBA', (4096, 1008), (6, 18, 10, 0))
+    shadow.putalpha(alpha)
+    for i in range(4):
+        shadow.crop((i*1024, 0, (i+1)*1024, 1008)).save(folder / f'forest_object_shadow_{i}.png')
     sun = Image.new('RGBA', (256, 512))
     pixels = []
     for y in range(512):

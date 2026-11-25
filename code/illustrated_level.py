@@ -14,6 +14,7 @@ class IllustratedLevel(Level):
     starting_blue = False
     jump_speed = 600.0
     step_height = 10
+    max_walk_slope = 1.25
 
     def __init__(self):
         self.name = '색의 숲'
@@ -53,7 +54,9 @@ class IllustratedLevel(Level):
         self.elevator = Elevator(self.elevator_switch)
         self.door_effect = DoorOpeningEffect()
         self._bins = {}
+        self._terrain_columns = {}
         for p in self.platforms:
+            self._terrain_columns.setdefault(p.left, []).append(p)
             for col in range(int(p.left) // 128, int(p.right) // 128 + 1):
                 self._bins.setdefault(col, []).append(p)
         self.reset()
@@ -64,6 +67,10 @@ class IllustratedLevel(Level):
 
     def dynamic_platforms(self):
         result = [self.elevator.platform()]
+        # The waterfall basin reaches the world's lower edge; keep its bed at
+        # that edge even though the illustration is cropped below the water.
+        fall = self.water[0]
+        result.append(Platform(fall.left, -32, fall.right, 0))
         result += [leaf for vine in self.vines if vine.active for leaf in vine.leaves()]
         for water in self.water:
             if water.solid:
@@ -83,6 +90,32 @@ class IllustratedLevel(Level):
                 result[p] = p
         return list(result.values()) + [p for p in self.thin_platforms + self.dynamic_platforms()
                                        if p.right >= left and p.left <= right]
+
+    def terrain_surface(self, x, reference_y, limit=10):
+        candidates = []
+        for p in self._terrain_columns.get(int(x // 2) * 2, ()):
+            height = p.surface_y(x)
+            if abs(height-reference_y) <= limit + .01:
+                candidates.append((p, height))
+        return min(candidates, key=lambda item: abs(item[1]-reference_y)) if candidates else None
+
+    def walk_terrain(self, start_x, end_x, start_y):
+        """Follow connected nearby floors; reject real cliffs and steep walls."""
+        import math
+        steps = max(1, math.ceil(abs(end_x-start_x) / 2))
+        height = start_y
+        spans = set()
+        for i in range(steps+1):
+            x = start_x + (end_x-start_x) * i/steps
+            surface = self.terrain_surface(x, height, self.step_height)
+            if surface is None:
+                return None, spans
+            p, next_height = surface
+            if abs(next_height-start_y) > self.step_height + self.max_walk_slope * abs(x-start_x):
+                return None, spans
+            height = next_height
+            spans.add(p)
+        return height, spans
 
     def reset(self):
         super().reset()

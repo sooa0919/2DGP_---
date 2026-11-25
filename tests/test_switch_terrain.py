@@ -30,8 +30,8 @@ class SwitchTerrainTests(unittest.TestCase):
                     start = None
             top, bottom = max(runs, key=lambda run: run[1] - run[0])
             surface = next(p for p in level.platforms if p.left <= x < p.right and 550 < p.top < 700)
-            self.assertEqual(surface.top, 1008 - top)
-            self.assertEqual(surface.bottom, 1008 - bottom)
+            self.assertAlmostEqual(surface.surface_y(x), 1008 - top, delta=3)
+            self.assertAlmostEqual(surface.bottom, 1008 - bottom, delta=3)
 
     def test_player_can_land_and_walk_to_switch_on_the_actual_tile_surface(self):
         level = IllustratedLevel()
