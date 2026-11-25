@@ -7,6 +7,7 @@ from .diamond import DiamondRenderer
 from .stage_art import StageArt
 from .door_effect import DoorEffectRenderer
 from .forest_lighting import ForestLighting
+from .gameplay_leaves import GameplayLeaves
 
 
 class ForestBlockout:
@@ -22,6 +23,7 @@ class ForestBlockout:
         self.stage = StageArt(level)
         self.door_effect = DoorEffectRenderer()
         self.lighting = ForestLighting()
+        self.leaves = GameplayLeaves()
         self.time = 0.0
         self.scroll_rates = (0, .12, .24, .4, .6)
 
@@ -47,6 +49,7 @@ class ForestBlockout:
             offset = round(camera_x * rate) % width
             for start in (-offset, width - offset):
                 layer.draw(start + width / 2, height / 2 - camera_y, width, height)
+        self.leaves.draw_background(camera_x, camera_y, self.time)
         self.stage.draw_objects(camera_x, camera_y)
         self.diamonds.draw(self.level.color_sources, camera_x, camera_y)
         self.stage.draw_devices(camera_x, camera_y, include_water=False)
@@ -56,3 +59,4 @@ class ForestBlockout:
         self.stage.draw_water(camera_x, camera_y)
         self.door_effect.draw(self.level.door_effect, camera_x, camera_y)
         self.lighting.draw(self.level, camera_x, camera_y, self.time)
+        self.leaves.draw_foreground(camera_x, camera_y, self.time)
