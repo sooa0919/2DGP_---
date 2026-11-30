@@ -128,6 +128,7 @@ class BlueColorTests(unittest.TestCase):
 
         with patch.object(game, "Level", return_value=self.level), \
              patch.object(game, "MusicManager"), \
+             patch.object(game, "RespawnFade", return_value=Mock(active=False)), \
              patch.object(game, "LoadingScreen", return_value=Mock(needs_level=True, phase='done', done=True)), \
              patch.object(game, "TitleScreen", return_value=Mock(handle_event=Mock(return_value='new'))), \
              patch.object(game, "Player", return_value=self.player), \

@@ -8,6 +8,9 @@ class ColorSystem:
     INTERACTION_RADIUS = 140
 
     def __init__(self):
+        self.reset()
+
+    def reset(self):
         self.left_down = False
         self.last_transfer = None
         self.transfer_serial = 0
@@ -45,10 +48,7 @@ class ColorSystem:
             self.left_down = False
         elif event.type == pico2d.SDL_KEYDOWN and event.key == pico2d.SDLK_r:
             player.enter_level(level)
-            self.left_down = False
-            self.last_transfer = None
-            self.transfer_serial = 0
-            self.notice = ''
+            self.reset()
         elif event.type == pico2d.SDL_KEYDOWN and event.key in (pico2d.SDLK_1, pico2d.SDLK_2, pico2d.SDLK_3):
             if player.color is not None:
                 player.color = {pico2d.SDLK_1: 'blue', pico2d.SDLK_2: 'green', pico2d.SDLK_3: 'yellow'}[event.key]

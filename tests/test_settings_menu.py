@@ -179,6 +179,7 @@ class SettingsMenuTests(unittest.TestCase):
         factory = Mock(return_value=Event(width=1792, height=672, is_tutorial=False))
         close = Mock()
         with patch.multiple(main, configure_fullscreen=Mock(), clear_canvas=Mock(),
+                            RespawnFade=Mock(return_value=Mock(active=False)),
                             TitleScreen=title, SettingsMenu=Mock(return_value=menu),
                             MusicManager=Mock(return_value=music),
                             LoadingScreen=Mock(return_value=Mock(needs_level=True, phase='done', done=True)),
@@ -206,8 +207,9 @@ class SettingsMenuTests(unittest.TestCase):
         frames = iter([[click], [move], [esc], [click], [esc], [move], [esc],
                        [Event(type=pico2d.SDL_QUIT)]])
         menu = Mock(volumes={'bgm': 80, 'sfx': 80}, handle_event=Mock(side_effect=[None, 'close', None, 'close']))
-        player, background, colors = Mock(), Mock(), Mock()
+        player, background, colors = Mock(respawn_pending=False), Mock(), Mock()
         with patch.multiple(main, configure_fullscreen=Mock(), clear_canvas=Mock(),
+                            RespawnFade=Mock(return_value=Mock(active=False)),
                             TitleScreen=Mock(return_value=Mock(handle_event=Mock(side_effect=['settings', 'new']))),
                             SettingsMenu=Mock(return_value=menu), MusicManager=Mock(),
                             LoadingScreen=Mock(return_value=Mock(needs_level=True, phase='done', done=True)),

@@ -17,6 +17,7 @@ from code.title import TitleScreen
 from code.loading import LoadingScreen
 from code.settings_menu import SettingsMenu
 from code.audio import MusicManager
+from code.respawn import RespawnFade
 
 
 def scene_position(camera, level):
@@ -36,6 +37,7 @@ def main():
         settings_ui = None
         settings_open = False
         collision_debug = CollisionDebug()
+        respawn = RespawnFade()
         background = None
         previous = perf_counter()
         running = True
@@ -45,14 +47,16 @@ def main():
             previous = now
             for event in pico2d.get_events():
                 collision_debug.handle_event(event, enabled=(
-                    title is None and loading is None and not settings_open))
+                    title is None and loading is None and not settings_open and not respawn.active))
                 if background is not None:
                     background.handle_event(event, enabled=(
-                        title is None and loading is None and not settings_open))
+                        title is None and loading is None and not settings_open and not respawn.active))
                 if event.type == pico2d.SDL_QUIT:
                     running = False
                     break
                 elif loading is not None:
+                    continue
+                elif respawn.active:
                     continue
                 elif settings_open:
                     action = settings_ui.handle_event(event)
@@ -64,6 +68,7 @@ def main():
                     if action in ('close', 'title'):
                         settings_open = False
                         if action == 'title':
+                            respawn.reset()
                             title = TitleScreen(on_click=music.play_click)
                             music.play('title')
                             level = background = player = camera = colors = tutorial = None
@@ -110,6 +115,7 @@ def main():
                 title.update(dt)
             if loading is not None:
                 if loading.needs_level:
+                    respawn.reset()
                     level = Level()
                     collision_debug.visible = False
                     background = Background(level)
@@ -143,15 +149,19 @@ def main():
                 pico2d.delay(0.001)
                 continue
             if not settings_open and loading is None and (not tutorial or not tutorial.paused):
-                player.update(dt)
-                if hasattr(level, 'update'):
-                    level.update(dt, player)
-                background.update(dt)
-            if tutorial and loading is None and not settings_open:
+                if not respawn.active:
+                    player.update(dt)
+                    if not player.respawn_pending:
+                        if hasattr(level, 'update'):
+                            level.update(dt, player)
+                        background.update(dt)
+                respawn.update(dt, level, player, camera, colors, tutorial)
+            if tutorial and loading is None and not settings_open and not respawn.active:
                 tutorial.update(dt, level, player, colors)
             target_x, target_y = (level.camera_target(player) if hasattr(level, 'camera_target')
                                   else (player.x, player.y))
-            camera.follow(target_x, target_y, dt)
+            if not respawn.active:
+                camera.follow(target_x, target_y, dt)
             view_x, view_y = scene_position(camera, level)
             clear_canvas()
             background.draw(view_x, view_y, player=player)
@@ -166,6 +176,7 @@ def main():
                 loading.draw()
                 if loading.done:
                     loading = None
+            respawn.draw()
             pico2d.update_canvas()
             pico2d.delay(0.001)
     finally:

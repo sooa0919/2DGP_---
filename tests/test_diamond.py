@@ -151,6 +151,9 @@ class DiamondTests(unittest.TestCase):
         self.extract()
         self.player.y = -200
         self.player.update(.01)
+        self.assertTrue(self.player.respawn_pending)
+        self.assertFalse(self.source.has_blue)
+        self.player.enter_level(self.level)
         self.assertEqual(self.player.x, self.level.spawn[0])
         self.assertFalse(self.player.has_blue)
         self.assertTrue(self.source.has_blue)

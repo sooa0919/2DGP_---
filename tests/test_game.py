@@ -146,6 +146,8 @@ class PlatformerTests(unittest.TestCase):
         self.assertFalse(self.player.grounded)
         self.key(pico2d.SDLK_d, False)
         self.player.update(2)
+        self.assertTrue(self.player.respawn_pending)
+        self.player.enter_level(level)  # The fade controller performs this while black.
         self.assertEqual(self.player.x, level.spawn[0])
         self.assertTrue(self.player.grounded)
         level.platforms.append(Platform(128, 208, 288, 240))
@@ -233,6 +235,7 @@ class PlatformerTests(unittest.TestCase):
                        [SimpleNamespace(type=pico2d.SDL_QUIT)]])
         with patch.object(game, "Background", return_value=scene) as factory, \
              patch.object(game, "MusicManager"), \
+             patch.object(game, "RespawnFade", return_value=Mock(active=False)), \
              patch.object(game, "LoadingScreen", return_value=Mock(needs_level=True, phase='done', done=True)), \
              patch.object(game, "TitleScreen", return_value=Mock(handle_event=Mock(return_value='new'))), \
              patch.object(game, "Tutorial", return_value=Mock(paused=False)), \

@@ -57,6 +57,7 @@ class Player:
         self.grounded = True
         self.ignored_platforms = []
         self.drop_serial = 0
+        self.respawn_pending = False
 
     def handle_event(self, event):
         if event.type == pico2d.SDL_WINDOWEVENT:
@@ -74,12 +75,16 @@ class Player:
             self.keys.discard(event.key)
 
     def update(self, dt):
+        if self.respawn_pending:
+            return
         dx = int(pico2d.SDLK_d in self.keys) - int(pico2d.SDLK_a in self.keys)
         if self.level is not None:
             remaining = dt
             while remaining > 1e-9:
                 step = min(remaining, 1 / 120)
                 self._move_on_platforms(step, dx)
+                if self.respawn_pending:
+                    break
                 remaining -= step
             self._animate(dt, dx)
             return
@@ -110,6 +115,7 @@ class Player:
         self.keys.clear()
         self.ignored_platforms.clear()
         self.drop_serial = 0
+        self.respawn_pending = False
 
     @property
     def drop_platforms(self):
@@ -254,9 +260,9 @@ class Player:
             self.y = world_height - self.TOP_OFFSET
             self.velocity_y = min(0.0, self.velocity_y)
         if self.top < -96:
-            held_keys = self.keys.copy()
-            self.enter_level(self.level)
-            self.keys = held_keys
+            self.respawn_pending = True
+            self.velocity_y = 0
+            self.keys.clear()
 
     def _animate(self, dt, dx):
         if dx:
