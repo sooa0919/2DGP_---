@@ -64,10 +64,11 @@ class Vine:
 class LiftVine:
     """A bright vine that grows under a leaf platform and pushes it up.
 
-    Dormant, its stem already reaches the mat's underside, so it can be
-    given green from on top of the mat. It has no climbing leaves. The
-    platform keeps the highest point it was pushed to, so it stays raised
-    after the vine withers.
+    Dormant, it is a small sprout like the climbing vine's. It takes green
+    through the sprout, its stem, or the mat it carries, so it can be used
+    from on top of the mat. It has no climbing leaves. The platform keeps
+    the highest point it was pushed to, so it stays raised after the vine
+    withers.
     """
     left: float
     bottom: float  # Ground under the stem.
@@ -83,6 +84,7 @@ class LiftVine:
     growth: float = 0.0
 
     GROW_TIME = 1.8
+    BUD_HEIGHT = 70  # Clickable height of the dormant sprout.
 
     @property
     def stored_color(self):
@@ -100,11 +102,31 @@ class LiftVine:
     def reach(self):
         g = self.growth
         eased = g * g * (3 - 2 * g)  # Smooth start and stop, so a rider is carried gently.
-        return self.support + self.lift * eased
+        return self.bottom + (self.full_height - self.bottom) * eased
 
     @property
     def top(self):
-        return self.reach + 6  # The whole stem, up to where it meets the mat.
+        return max(self.bottom + self.BUD_HEIGHT, self.reach + 6)
+
+    def mat_box(self):
+        p = self.platform
+        if p is None:
+            return None
+        return p.left, p.bottom + p.offset, p.right, p.top + p.offset
+
+    @property
+    def bounds(self):
+        """Hit rectangle around the sprout or stem and the carried mat."""
+        box = self.mat_box()
+        if box is None:
+            return self.left, self.bottom, self.right, self.top
+        return (min(self.left, box[0]), self.bottom, max(self.right, box[2]), max(self.top, box[3]))
+
+    def contains_point(self, x, y):
+        if self.left <= x < self.right and self.bottom <= y <= self.top:
+            return True
+        box = self.mat_box()
+        return box is not None and box[0] <= x < box[2] and box[1] <= y <= box[3]
 
     def reset(self):
         self.active = False

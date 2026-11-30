@@ -180,32 +180,17 @@ class StageArt:
         """Dormant sprouts sit above the forest shade so they read as objects."""
         if self.level is None:
             return
-        import math
         for index, vine in enumerate(getattr(self.level, 'vines', [])):
             cx = (vine.left + vine.stem_right) / 2
             if vine.growth > 0 or cx + 80 < camera_x or cx - 80 > camera_x + SCREEN_WIDTH:
                 continue
             self.draw_dormant('bud_big', cx - camera_x, vine.bottom - camera_y, index)
+        # Lift vines wait as the same small sprout as the climbing vine.
         for index, vine in enumerate(getattr(self.level, 'lift_vines', [])):
             cx = (vine.left + vine.right) / 2
-            if vine.active or cx + 80 < camera_x or cx - 80 > camera_x + SCREEN_WIDTH:
+            if vine.growth > 0 or cx + 80 < camera_x or cx - 80 > camera_x + SCREEN_WIDTH:
                 continue
-            # A green breath runs along the waiting stem, with sparks rising beside it.
-            seed = index + 7
-            pulse = .5 + .5 * math.sin(self.time * 2.6 + seed * 1.3)
-            stem = self.vine_images['']['lift_stems'][index]
-            stem.opacify(.15 + .35 * pulse)
-            self.draw_lift_stem(stem, cx - camera_x, vine, camera_y)
-            stem.opacify(1.0)
-            span = vine.reach - vine.bottom
-            for k in range(5):
-                t = (self.time * .45 + k / 5 + seed * .17) % 1
-                mx = cx - camera_x + math.sin(t * 6.3 + k * 2.1) * 16 + (k - 2) * 5
-                my = vine.bottom + 10 + span * ((k / 5 + t * .35) % 1) - camera_y
-                self.vine_mote.opacify(math.sin(math.pi * t))
-                size = 11 + 6 * (1 - t)
-                self.vine_mote.draw(mx, my, size, size)
-            self.vine_mote.opacify(1.0)
+            self.draw_dormant('bud_big', cx - camera_x, vine.bottom - camera_y, index + 7)
 
     def draw_dormant(self, name, x, ground_y, seed):
         """A gray sprout over a soft green light, with rising sparks: it wants green."""
@@ -238,11 +223,15 @@ class StageArt:
                 continue
             images = self.vine_images['' if vine.active or self.colored else '_gray']
             x = cx - camera_x
-            # Even dormant, the stem reaches the mat, so it can be used from on top.
+            if vine.growth <= 0:
+                continue  # A sprout, drawn by draw_dormant_vines above the shade.
             reach = vine.reach
             self.draw_lift_stem(images['lift_stems'][index], x, vine, camera_y)
-            y = reach + crown_h / 2 - art['crown_join']
-            images['crown'].draw(x, y - camera_y, crown_w, crown_h)
+            # The cradle opens as the stem rises and holds the mat from below.
+            scale = self.pop((reach - vine.bottom) / 60)
+            if scale > 0:
+                y = reach + (crown_h / 2 - art['crown_join']) * scale
+                images['crown'].draw(x, y - camera_y, crown_w * scale, crown_h * scale)
 
     def draw_lift_stem(self, stem, x, vine, camera_y):
         below = self.vine_art['below']

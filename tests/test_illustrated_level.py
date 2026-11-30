@@ -356,16 +356,19 @@ class IllustratedStageTests(unittest.TestCase):
                 self.assertAlmostEqual(self.player.bottom, 74, delta=3)
                 self.assertEqual(self.jump_from(1990, 220, pico2d.SDLK_d, fps), [2])
 
-    def test_dormant_lift_vine_reaches_its_mat_and_is_used_from_on_top(self):
+    def test_dormant_lift_vine_is_a_sprout_but_is_used_from_on_top_of_its_mat(self):
         for vine in self.level.lift_vines:
             leaf = vine.platform
             x = (vine.left + vine.right) / 2
             span = next(p for p in leaf.platforms() if p.left <= x < p.right)
-            self.assertAlmostEqual(vine.reach, vine.support)
-            self.assertLess(span.top - vine.reach, 40)  # The stem touches the mat.
+            self.assertAlmostEqual(vine.reach, vine.bottom)  # Just the sprout.
+            self.assertEqual(vine.top, vine.bottom + vine.BUD_HEIGHT)
             self.player.x, self.player.y = x + 30, span.surface_y(x + 30) + self.player.FOOT_OFFSET
             self.player.color = 'green'
-            self.assertIs(self.colors.target_at(x, vine.reach - 10, self.level, self.player), vine)
+            # The mat underfoot passes the green to its vine.
+            self.assertIs(self.colors.target_at(x + 30, self.player.bottom - 10, self.level, self.player), vine)
+            # Empty air above the mat does not.
+            self.assertIsNone(self.colors.target_at(x, vine.mat_box()[3] + 40, self.level, self.player))
 
     def test_vines_report_growing_and_withering_for_their_sound(self):
         heard = []
@@ -392,7 +395,10 @@ class IllustratedStageTests(unittest.TestCase):
         else:
             self.player.x, self.player.y = vine.right + 40, vine.bottom + self.player.FOOT_OFFSET
         self.player.color = 'green'
-        self.assertTrue(self.colors.interact_at((vine.left + vine.right) / 2, vine.reach - 10, self.level, self.player))
+        x = (vine.left + vine.right) / 2
+        # A rider clicks the mat underfoot; from the ground, the sprout.
+        y = self.player.bottom - 10 if rider else vine.bottom + 30
+        self.assertTrue(self.colors.interact_at(x, y, self.level, self.player))
         return vine, leaf
 
     def test_lift_vine_carries_its_leaf_mat_and_rider_up(self):
@@ -410,9 +416,9 @@ class IllustratedStageTests(unittest.TestCase):
     def test_raised_leaf_stays_up_after_the_vine_withers(self):
         vine, leaf = self.raise_leaf(0)
         self.tick(vine.GROW_TIME + .2)
-        # Riding up, the grown stem right below the feet takes the green back.
+        # Riding up, the mat underfoot takes the green back.
         x = (vine.left + vine.right) / 2
-        self.assertTrue(self.colors.interact_at(x, self.player.bottom - 40, self.level, self.player))
+        self.assertTrue(self.colors.interact_at(x, self.player.bottom - 10, self.level, self.player))
         self.assertFalse(vine.active)
         self.tick(vine.GROW_TIME + .2)
         self.assertEqual(vine.growth, 0)
