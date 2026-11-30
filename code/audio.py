@@ -14,9 +14,11 @@ class MusicManager:
     # A soft rush of air as the cape lifts, over a push-off from the grass.
     JUMP_PATH = ROOT / 'sound/sound/ui_sound/400 Sounds Pack/Other/whoosh_1.wav'
     JUMP_GAIN = .3
-    # Color drawn in swells toward the character; color given out shimmers.
-    COLOR_SOUNDS = {'take': ROOT / 'sound/sound/wav/heal_01.wav',
-                    'give': ROOT / 'sound/sound/wav/enchant_01.wav'}
+    # Short glass-bell arpeggios in the BGM's D modal colour
+    # (tools/make_color_sounds.py): rising when color is drawn in, falling
+    # when it is given out or switched.
+    COLOR_SOUNDS = {'take': ROOT / 'sound/sound/color/color_take.wav',
+                    'give': ROOT / 'sound/sound/color/color_give.wav'}
     COLOR_KINDS = {'extract': 'take', 'reclaim': 'take',
                    'deposit': 'give', 'give': 'give', 'switch': 'give'}
     COLOR_GAIN = .55

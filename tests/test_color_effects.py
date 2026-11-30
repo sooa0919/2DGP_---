@@ -98,16 +98,23 @@ class ColorFeedbackTests(unittest.TestCase):
         self.assertEqual([c.args[0] for c in music.play_color.call_args_list], ['extract', 'give', 'switch'])
 
     def test_take_and_give_sounds_follow_effect_volume(self):
-        sounds = {'heal_01': Mock(), 'enchant_01': Mock()}
+        sounds = {'color_take': Mock(), 'color_give': Mock()}
         with patch('pico2d.load_wav', side_effect=lambda path: sounds[path.split('\\')[-1].split('/')[-1][:-4]]):
             music = MusicManager()
             music.set_effects_volume(40)
             music.play_color('extract')
             music.play_color('switch')
             music.play_color('reclaim')
-        self.assertEqual(sounds['heal_01'].play.call_count, 2)
-        self.assertEqual(sounds['enchant_01'].play.call_count, 1)
-        sounds['heal_01'].set_volume.assert_called_with(round(40 * MusicManager.COLOR_GAIN * 128 / 100))
+        self.assertEqual(sounds['color_take'].play.call_count, 2)
+        self.assertEqual(sounds['color_give'].play.call_count, 1)
+        sounds['color_take'].set_volume.assert_called_with(round(40 * MusicManager.COLOR_GAIN * 128 / 100))
+
+
+    def test_color_cues_are_short(self):
+        import wave
+        for path in MusicManager.COLOR_SOUNDS.values():
+            with wave.open(str(path)) as cue:
+                self.assertLessEqual(cue.getnframes() / cue.getframerate(), .6)
 
 
 if __name__ == '__main__':
