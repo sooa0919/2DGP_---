@@ -21,7 +21,7 @@ class StagePlatformAlignmentTests(unittest.TestCase):
         for leaf in self.level.leaves:
             with Image.open(IMAGE_ROOT / f'background/stage1/leaf_{leaf.sprite_index}.png') as image:
                 alpha = np.array(image.getchannel('A'))
-            spans = leaf.platforms()
+            spans = leaf.base_platforms()  # Against the art, before any raise.
             self.assertGreater(len(spans), 60)
             for p in spans:
                 x = int((p.left+p.right)/2)

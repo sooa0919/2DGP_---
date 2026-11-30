@@ -19,6 +19,7 @@ class IllustratedLevel(Level):
     starting_blue = False
     jump_speed = 650.0
     LEAF_SUPPORT = 175  # Underside of the middle leaf mats, where a lift vine meets them.
+    THIRD_MAT_RAISE = 45
     step_height = 10
     max_walk_slope = 1.25
 
@@ -53,9 +54,14 @@ class IllustratedLevel(Level):
         self.vines = [Vine(550, 75, 630, 438, 0, '덩굴 1')]
         # Bright vines under the middle leaf mats push them up and leave them
         # raised: the way up to the hanging leaves under the great branch.
+        # The third mat starts higher than a jump from the ground, so it is
+        # reached from the second mat.
+        self.leaves[2].rest = self.THIRD_MAT_RAISE
         self.lift_vines = [
             LiftVine(1917, 74, 1957, self.LEAF_SUPPORT, 190, '받침 덩굴 1', self.leaves[1]),
-            LiftVine(2212, 74, 2252, self.LEAF_SUPPORT, 300, '받침 덩굴 2', self.leaves[2])]
+            LiftVine(2212, 74, 2252, self.LEAF_SUPPORT + self.THIRD_MAT_RAISE, 255, '받침 덩굴 2',
+                     self.leaves[2])]
+        self.on_vine = None  # Called as on_vine(growing, lift) when a vine starts to grow or wither.
         self.droplets = []
         self.upper_lamp = StageDevice(3010, 598, 3120, 718, '윗가지 등불')
         self.door_switch = self.upper_lamp
@@ -149,6 +155,7 @@ class IllustratedLevel(Level):
         for device in self.devices + self.leaves:
             device.reset()
         self._place_leaves()
+        self._vine_states = {}
         self.elevator.reset()
         self.door_motion.reset()
         self.door_effect.reset()
@@ -158,6 +165,12 @@ class IllustratedLevel(Level):
     def update(self, dt, player):
         for source in self.color_sources:
             source.update(dt)
+        for vine in self.vines + self.lift_vines:
+            was = self._vine_states.get(id(vine), False)
+            if vine.active != was:
+                self._vine_states[id(vine)] = vine.active
+                if self.on_vine is not None:
+                    self.on_vine(vine.active, vine in self.lift_vines)
         for vine in self.vines:
             vine.update(dt)
         self._lift_leaves(dt, player)

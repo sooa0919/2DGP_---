@@ -255,8 +255,6 @@ def main():
     save(make_pad(), 'vine_pad')
     save(make_bud(), 'vine_bud')
     save(make_bud(BUD_BIG), 'vine_bud_big')
-    save(make_bud(BUD, LIFT_PALETTE), 'lift_bud')
-    save(make_bud(BUD_BIG, LIFT_PALETTE), 'lift_bud_big')
     save(make_crown(), 'lift_crown')
     make_mote().save(FOLDER / 'vine_mote.png')
     (FOLDER / 'vine_art.json').write_text(json.dumps({

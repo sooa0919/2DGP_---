@@ -23,7 +23,7 @@ def main():
         player.enter_level(level)
         leaf = level.leaves[2]
         player.x = 2240
-        player.y = 200 + player.FOOT_OFFSET
+        player.y = 250 + player.FOOT_OFFSET
         player.grounded = False
         camera = (1650, 0)
 

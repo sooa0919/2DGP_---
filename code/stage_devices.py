@@ -31,10 +31,11 @@ class StageDevice:
 class LeafPlatform(StageDevice):
     sprite_index: int = 0
     offset: float = 0.0  # Raised by a LiftVine; never lowered until reset.
+    rest: float = 0.0  # Starting height above the art's position.
 
     def reset(self):
         super().reset()
-        self.offset = 0.0
+        self.offset = self.rest
 
     def base_platforms(self):
         cached = getattr(self, '_base', None)

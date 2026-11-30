@@ -64,8 +64,10 @@ class Vine:
 class LiftVine:
     """A bright vine that grows under a leaf platform and pushes it up.
 
-    It has no climbing leaves. The platform keeps the highest point it was
-    pushed to, so it stays raised after the vine withers.
+    Dormant, its stem already reaches the mat's underside, so it can be
+    given green from on top of the mat. It has no climbing leaves. The
+    platform keeps the highest point it was pushed to, so it stays raised
+    after the vine withers.
     """
     left: float
     bottom: float  # Ground under the stem.
@@ -81,7 +83,6 @@ class LiftVine:
     growth: float = 0.0
 
     GROW_TIME = 1.8
-    BUD_HEIGHT = 70  # Clickable height of the dormant sprout.
 
     @property
     def stored_color(self):
@@ -99,11 +100,11 @@ class LiftVine:
     def reach(self):
         g = self.growth
         eased = g * g * (3 - 2 * g)  # Smooth start and stop, so a rider is carried gently.
-        return self.bottom + (self.full_height - self.bottom) * eased
+        return self.support + self.lift * eased
 
     @property
     def top(self):
-        return max(self.bottom + self.BUD_HEIGHT, self.reach)
+        return self.reach + 6  # The whole stem, up to where it meets the mat.
 
     def reset(self):
         self.active = False
@@ -115,7 +116,7 @@ class LiftVine:
         self.growth = min(1.0, self.growth + step) if self.active else max(0.0, self.growth - step)
         if self.platform is not None:
             pushed = max(0.0, min(self.lift, self.reach - self.support))
-            self.platform.offset = max(self.platform.offset, pushed)
+            self.platform.offset = max(self.platform.offset, self.platform.rest + pushed)
 
 
 @dataclass

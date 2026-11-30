@@ -166,9 +166,9 @@ class IllustratedStageTests(unittest.TestCase):
         self.assertIsNone(self.colors.target_at(source.x, source.y, self.level, self.player))
         self.assertFalse(self.colors.interact_at(source.x, source.y, self.level, self.player))
 
-    def test_all_three_low_vine_platforms_are_reachable_from_ground(self):
+    def test_first_two_low_vine_platforms_are_reachable_from_ground(self):
         for fps in (30, 60, 120):
-            for leaf in self.level.leaves[:3]:
+            for leaf in self.level.leaves[:2]:
                 with self.subTest(fps=fps, platform=leaf.name):
                     self.player.enter_level(self.level)
                     platform = next(p for p in leaf.platforms() if p.left <= (leaf.left+leaf.right)/2 < p.right)
@@ -327,6 +327,55 @@ class IllustratedStageTests(unittest.TestCase):
         self.assertAlmostEqual(self.player.bottom, 828, delta=3)
 
 
+    def jump_from(self, x, bottom, key=None, fps=60):
+        self.player.enter_level(self.level)
+        self.player.x, self.player.y = x, bottom + self.player.FOOT_OFFSET
+        self.player.grounded = False
+        for _ in range(fps // 2):
+            self.player.update(1 / fps)
+            self.level.update(1 / fps, self.player)
+        if key is not None:
+            self.player.keys.add(key)
+        self.player.handle_event(type('Event', (), {'type': pico2d.SDL_KEYDOWN, 'key': pico2d.SDLK_SPACE})())
+        for _ in range(fps):
+            self.player.update(1 / fps)
+            self.level.update(1 / fps, self.player)
+        self.player.keys.clear()
+        return [i for i, leaf in enumerate(self.level.leaves)
+                if any(p.left <= self.player.x < p.right and abs(self.player.bottom - p.surface_y(self.player.x)) < 1
+                       for p in leaf.platforms())]
+
+    def test_third_mat_is_too_high_from_the_ground_but_reached_from_the_second(self):
+        leaf = self.level.leaves[2]
+        self.assertEqual(leaf.offset, self.level.THIRD_MAT_RAISE)
+        for fps in (30, 60, 120):
+            with self.subTest(fps=fps):
+                self.assertEqual(self.jump_from((leaf.left + leaf.right) / 2, 110, fps=fps), [])
+                self.assertAlmostEqual(self.player.bottom, 74, delta=3)
+                self.assertEqual(self.jump_from(1990, 220, pico2d.SDLK_d, fps), [2])
+
+    def test_dormant_lift_vine_reaches_its_mat_and_is_used_from_on_top(self):
+        for vine in self.level.lift_vines:
+            leaf = vine.platform
+            x = (vine.left + vine.right) / 2
+            span = next(p for p in leaf.platforms() if p.left <= x < p.right)
+            self.assertAlmostEqual(vine.reach, vine.support)
+            self.assertLess(span.top - vine.reach, 40)  # The stem touches the mat.
+            self.player.x, self.player.y = x + 30, span.surface_y(x + 30) + self.player.FOOT_OFFSET
+            self.player.color = 'green'
+            self.assertIs(self.colors.target_at(x, vine.reach - 10, self.level, self.player), vine)
+
+    def test_vines_report_growing_and_withering_for_their_sound(self):
+        heard = []
+        self.level.on_vine = lambda growing, lift: heard.append((growing, lift))
+        self.level.vines[0].active = True
+        self.level.lift_vines[1].active = True
+        self.level.update(1 / 60, self.player)
+        self.level.update(1 / 60, self.player)
+        self.level.lift_vines[1].active = False
+        self.level.update(1 / 60, self.player)
+        self.assertEqual(heard, [(True, False), (True, True), (False, True)])
+
     def test_only_one_climbing_vine_remains(self):
         self.assertEqual([vine.name for vine in self.level.vines], ['덩굴 1'])
 
@@ -341,16 +390,16 @@ class IllustratedStageTests(unittest.TestCase):
         else:
             self.player.x, self.player.y = vine.right + 40, vine.bottom + self.player.FOOT_OFFSET
         self.player.color = 'green'
-        self.assertTrue(self.colors.interact_at(vine.left + 20, vine.bottom + 30, self.level, self.player))
+        self.assertTrue(self.colors.interact_at((vine.left + vine.right) / 2, vine.reach - 10, self.level, self.player))
         return vine, leaf
 
     def test_lift_vine_carries_its_leaf_mat_and_rider_up(self):
         vine, leaf = self.raise_leaf(1)
         start = self.player.bottom
         self.assertTrue(vine.active)
-        self.assertEqual(leaf.offset, 0)
+        self.assertEqual(leaf.offset, leaf.rest)
         self.tick(vine.GROW_TIME + .2)
-        self.assertEqual(leaf.offset, vine.lift)
+        self.assertEqual(leaf.offset, leaf.rest + vine.lift)
         self.assertTrue(self.player.grounded)
         self.assertAlmostEqual(self.player.bottom, start + vine.lift, delta=3)
         raised = [p for p in leaf.platforms()]
@@ -365,7 +414,7 @@ class IllustratedStageTests(unittest.TestCase):
         self.assertFalse(vine.active)
         self.tick(vine.GROW_TIME + .2)
         self.assertEqual(vine.growth, 0)
-        self.assertEqual(leaf.offset, vine.lift)
+        self.assertEqual(leaf.offset, leaf.rest + vine.lift)
         self.level.reset()
         self.assertEqual(leaf.offset, 0)
 
