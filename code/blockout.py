@@ -63,5 +63,6 @@ class ForestBlockout:
         if player is not None and player.in_water:
             player.draw(camera_x, camera_y, opacity=.65)
         self.door_effect.draw(self.level.door_effect, camera_x, camera_y)
-        self.lighting.draw(self.level, camera_x, camera_y, self.time)
+        self.lighting.draw(self.level, camera_x, camera_y, self.time,
+                           colored=self.colored, player=player)
         self.leaves.draw_foreground(camera_x, camera_y, self.time)

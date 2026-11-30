@@ -17,14 +17,38 @@ class ForestLightingTests(unittest.TestCase):
     def test_sunlight_moves_with_time_and_does_not_advance_during_draw(self):
         light = self.lighting
         light.draw(self.level, 2944, 200, 0)
-        first = light.sunray.draw.call_args_list.copy()
-        light.sunray.draw.reset_mock()
+        first = light.gray_sunray.draw.call_args_list.copy()
+        light.gray_sunray.draw.reset_mock()
         light.draw(self.level, 2944, 200, 0)
-        self.assertEqual(first, light.sunray.draw.call_args_list)
-        light.sunray.draw.reset_mock()
+        self.assertEqual(first, light.gray_sunray.draw.call_args_list)
+        light.gray_sunray.draw.reset_mock()
         light.draw(self.level, 2944, 200, 2)
-        self.assertNotEqual(first, light.sunray.draw.call_args_list)
-        self.assertEqual(light.sunray.opacify.call_args.args, (1,))
+        self.assertNotEqual(first, light.gray_sunray.draw.call_args_list)
+        self.assertEqual(light.gray_sunray.opacify.call_args.args, (1,))
+
+    def test_sunlight_palette_switch_preserves_alpha_and_beam_motion(self):
+        self.lighting.draw(self.level, 0, 0, 2, colored=False)
+        self.lighting.sunray.draw.assert_not_called()
+        gray_calls = self.lighting.gray_sunray.draw.call_args_list.copy()
+        self.lighting.draw(self.level, 0, 0, 2, colored=True)
+        self.assertEqual(gray_calls, self.lighting.sunray.draw.call_args_list)
+        root = Path(__file__).resolve().parent.parent / 'image/effects'
+        with Image.open(root / 'forest_sunray.png') as image:
+            color = np.array(image)
+        with Image.open(root / 'forest_sunray_gray.png') as image:
+            gray = np.array(image)
+        self.assertTrue(np.array_equal(gray[:, :, 0], gray[:, :, 1]))
+        self.assertTrue(np.array_equal(gray[:, :, 1], gray[:, :, 2]))
+        self.assertTrue(np.array_equal(color[:, :, 3], gray[:, :, 3]))
+
+    def test_player_emission_follows_actual_color_position_and_camera(self):
+        player = Mock(x=500, bottom=80, top=160)
+        for color in (None, 'blue', 'green', 'yellow'):
+            player.color = color
+            with patch.object(self.lighting, 'glow') as glow:
+                self.lighting.draw_player_glow(player, 100, 20, 0)
+            self.assertEqual(glow.call_args_list[0].args, (500, 120, color or 'white', 180, .32, 100, 20))
+            self.assertEqual(glow.call_args_list[1].args, (500, 120, color or 'white', 90, .16, 100, 20))
 
     def test_only_stored_colors_emit_colored_light(self):
         for source in self.level.color_sources:

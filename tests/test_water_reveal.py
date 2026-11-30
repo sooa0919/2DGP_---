@@ -16,7 +16,7 @@ class WaterRevealTests(unittest.TestCase):
     def test_character_is_revealed_only_while_immersed(self):
         with patch('pico2d.load_image', return_value=Mock(w=1024, h=1008)):
             bg = ForestBlockout(IllustratedLevel())
-        player = SimpleNamespace(in_water=True, draw=Mock())
+        player = SimpleNamespace(in_water=True, draw=Mock(), color=None, x=347, bottom=274, top=337)
         with patch('pico2d.draw_rectangle'):
             bg.draw_overlay(250, player, 100)
             player.draw.assert_called_once_with(250, 100, opacity=.65)

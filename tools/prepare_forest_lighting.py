@@ -3,7 +3,7 @@ from pathlib import Path
 import math
 
 import numpy as np
-from PIL import Image, ImageChops, ImageFilter
+from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -52,8 +52,12 @@ def main():
             pixels.append((228, 242, 186, alpha))
     sun.putdata(pixels)
     sun.save(folder / 'forest_sunray.png')
+    gray_sun = ImageOps.grayscale(sun).convert('RGBA')
+    gray_sun.putalpha(sun.getchannel('A'))
+    gray_sun.save(folder / 'forest_sunray_gray.png')
     for name, color in (('yellow', (255, 238, 137)), ('blue', (143, 241, 255)),
-                        ('green', (151, 242, 156)), ('neutral', (220, 230, 218))):
+                        ('green', (151, 242, 156)), ('neutral', (220, 230, 218)),
+                        ('white', (230, 230, 230))):
         glow = Image.new('RGBA', (128, 128))
         pixels = []
         for y in range(128):

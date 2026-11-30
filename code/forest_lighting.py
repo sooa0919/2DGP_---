@@ -12,8 +12,9 @@ class ForestLighting:
         self.shade = pico2d.load_image(str(folder / 'forest_shade.png'))
         self.object_shadows = [pico2d.load_image(str(folder / f'forest_object_shadow_{i}.png')) for i in range(4)]
         self.sunray = pico2d.load_image(str(folder / 'forest_sunray.png'))
+        self.gray_sunray = pico2d.load_image(str(folder / 'forest_sunray_gray.png'))
         self.glows = {name: pico2d.load_image(str(folder / f'forest_glow_{name}.png'))
-                      for name in ('yellow', 'blue', 'green', 'neutral')}
+                      for name in ('yellow', 'blue', 'green', 'neutral', 'white')}
 
     def glow(self, x, y, color, size, strength, camera_x, camera_y):
         x, y = x-camera_x, y-camera_y
@@ -24,17 +25,18 @@ class ForestLighting:
         image.draw(x, y, size, size)
         image.opacify(1)
 
-    def draw(self, level, camera_x, camera_y, time):
+    def draw(self, level, camera_x, camera_y, time, colored=False, player=None):
         self.shade.draw(SCREEN_WIDTH/2, SCREEN_HEIGHT/2, SCREEN_WIDTH, SCREEN_HEIGHT)
+        sunray = self.sunray if colored else self.gray_sunray
         scroll = camera_x * .09 % 480
         for i in range(-1, 4):
             x = i*480 + 140 - scroll + math.sin(time*.35 + i*1.3)*28
             if x < -160 or x > SCREEN_WIDTH+160:
                 continue
-            self.sunray.opacify(.38 + .065 * math.sin(time*.7 + i*1.4))
-            self.sunray.draw(x, SCREEN_HEIGHT/2 + 80 + math.sin(time*.21+i)*8,
+            sunray.opacify(.38 + .065 * math.sin(time*.7 + i*1.4))
+            sunray.draw(x, SCREEN_HEIGHT/2 + 80 + math.sin(time*.21+i)*8,
                              300 + 10*math.sin(time*.4+i), SCREEN_HEIGHT*1.5)
-        self.sunray.opacify(1)
+        sunray.opacify(1)
         self.draw_object_shadows(camera_x, camera_y)
         for i, source in enumerate(level.color_sources):
             color = (source.stored_color if hasattr(source, 'stored_color')
@@ -54,6 +56,16 @@ class ForestLighting:
             if vine.active:
                 self.glow((vine.left+vine.stem_right)/2, vine.bottom+25, 'green', 100, .28,
                           camera_x, camera_y)
+        if player is not None:
+            self.draw_player_glow(player, camera_x, camera_y, time)
+
+    def draw_player_glow(self, player, camera_x, camera_y, time):
+        # The player's actual color remains independent of the map preview.
+        color = player.color if player.color in ('blue', 'green', 'yellow') else 'white'
+        y = (player.bottom + player.top) / 2
+        pulse = 1 + .04 * math.sin(time*1.8)
+        self.glow(player.x, y, color, 180, .32*pulse, camera_x, camera_y)
+        self.glow(player.x, y, color, 90, .16*pulse, camera_x, camera_y)
 
     def draw_object_shadows(self, camera_x, camera_y):
         camera_x, camera_y = round(camera_x), round(camera_y)
