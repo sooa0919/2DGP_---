@@ -1,0 +1,93 @@
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import pico2d
+
+from code.ground_effects import GrassField, LandingDust
+from code.illustrated_level import IllustratedLevel
+from code.player import Player
+
+
+def mock_image(*_):
+    return Mock(w=24, h=18)
+
+
+class GrassFieldTests(unittest.TestCase):
+    def setUp(self):
+        with patch('pico2d.load_image', side_effect=mock_image):
+            self.grass = GrassField()
+
+    def test_tufts_line_the_grassy_start_floor(self):
+        start = sorted(t['x'] for t in self.grass.tufts if t['x'] < 300 and t['y'] < 100)
+        self.assertGreater(len(start), 8)
+        self.assertTrue(all(b - a < 40 for a, b in zip(start, start[1:])))
+
+    def test_tufts_bend_away_from_the_character_and_spring_back(self):
+        tuft = min((t for t in self.grass.tufts if t['y'] < 100), key=lambda t: abs(t['x'] - 150))
+        player = SimpleNamespace(x=tuft['x'] - 12, bottom=tuft['y'], state='idle', facing=1)
+        for _ in range(30):
+            self.grass.update(1 / 60, player)
+        self.assertLess(tuft['angle'], -.2)  # Character on the left: bends right.
+        player.x = tuft['x'] + 12
+        for _ in range(30):
+            self.grass.update(1 / 60, player)
+        self.assertGreater(tuft['angle'], .2)
+        player.x = tuft['x'] + 400
+        for _ in range(240):
+            self.grass.update(1 / 60, player)
+        self.assertAlmostEqual(tuft['angle'], 0, places=2)
+
+    def test_character_far_above_leaves_grass_still(self):
+        tuft = self.grass.tufts[0]
+        player = SimpleNamespace(x=tuft['x'], bottom=tuft['y'] + 120, state='run', facing=1)
+        self.grass.update(1 / 60, player)
+        self.assertEqual(tuft['angle'], 0)
+
+    def test_only_visible_tufts_are_drawn_rotated_about_their_root(self):
+        tuft = self.grass.tufts[0]
+        tuft['angle'] = .5
+        self.grass.draw(0, 0)
+        calls = [c for image in self.grass.gray_images for c in image.composite_draw.call_args_list]
+        self.assertTrue(calls)
+        self.assertLess(len(calls), len(self.grass.tufts))
+        self.assertFalse(any(image.composite_draw.called for image in self.grass.images))
+
+
+class LandingDustTests(unittest.TestCase):
+    def setUp(self):
+        self.level = IllustratedLevel()
+        with patch('pico2d.load_image', side_effect=mock_image):
+            self.player = Player(self.level)
+            self.dust = LandingDust()
+        self.player.enter_level(self.level)
+        self.player.on_land = self.dust.spawn
+        for _ in range(20):
+            self.player.update(1 / 60)
+
+    def test_landing_spawns_dust_on_both_sides_that_fades_away(self):
+        self.assertEqual(self.dust.puffs, [])
+        self.player.velocity_y = self.level.jump_speed
+        self.player.grounded = False
+        for _ in range(120):
+            self.player.update(1 / 60)
+            self.dust.update(1 / 60)
+            if self.dust.puffs:
+                break
+        self.assertTrue(self.player.grounded)
+        sides = {p['vx'] > 0 for p in self.dust.puffs}
+        self.assertEqual(sides, {True, False})
+        self.assertTrue(all(abs(p['y'] - self.player.bottom) < 4 for p in self.dust.puffs))
+        for _ in range(60):
+            self.dust.update(1 / 60)
+        self.assertEqual(self.dust.puffs, [])
+
+    def test_walking_does_not_raise_dust(self):
+        self.player.keys.add(pico2d.SDLK_d)
+        for _ in range(60):
+            self.player.update(1 / 60)
+        self.assertEqual(self.dust.puffs, [])
+
+
+if __name__ == '__main__':
+    unittest.main()

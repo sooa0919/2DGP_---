@@ -49,6 +49,23 @@ class Sprite:
         self.draw(cx, cy, dw, dh)
         self.image = original
 
+    def composite_draw(self, rad, flip, x, y, w=None, h=None):
+        w, h = round(w or self.w), round(h or self.h)
+        if w <= 0 or h <= 0:
+            return
+        bitmap = self.image.resize((w, h), Image.Resampling.LANCZOS)
+        if 'h' in flip:
+            bitmap = ImageOps.mirror(bitmap)
+        if rad:
+            bitmap = bitmap.rotate(math.degrees(rad), resample=Image.Resampling.BICUBIC, expand=True)
+        if self.opacity != 1.0:
+            bitmap.putalpha(bitmap.getchannel("A").point(lambda v: round(v * self.opacity)))
+        position = (round(x - bitmap.width / 2), round(648 - y - bitmap.height / 2))
+        if canvas.mode == 'RGBA':
+            canvas.alpha_composite(bitmap, position)
+        else:
+            canvas.paste(bitmap, position, bitmap)
+
     def clip_draw(self, x, y, w, h, cx, cy, dw, dh):
         self.clip_composite_draw(x, y, w, h, 0, "", cx, cy, dw, dh)
 

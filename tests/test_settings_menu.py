@@ -227,5 +227,5 @@ class SettingsMenuTests(unittest.TestCase):
         player.handle_event.assert_not_called()
         colors.handle_event.assert_not_called()
         player.update.assert_called_once_with(0.0)
-        background.update.assert_called_once_with(0.0)
+        background.update.assert_called_once_with(0.0, player)
         player.keys.clear.assert_called_once()

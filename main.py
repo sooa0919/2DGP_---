@@ -124,6 +124,7 @@ def main():
                     player = Player(level)
                     player.on_footstep = music.play_footstep
                     player.on_jump = music.play_jump
+                    player.on_land = background.dust.spawn
                     player.enter_level(level)
                     player.start_wake_up()
                     camera = Camera(SCREEN_WIDTH, level.width,
@@ -159,7 +160,7 @@ def main():
                     if not player.respawn_pending:
                         if hasattr(level, 'update'):
                             level.update(dt, player)
-                        background.update(dt)
+                        background.update(dt, player)
                 respawn.update(dt, level, player, camera, colors, tutorial)
             if tutorial and loading is None and not settings_open and not respawn.active:
                 tutorial.update(dt, level, player, colors)

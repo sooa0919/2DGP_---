@@ -75,6 +75,7 @@ class Player:
         self.respawn_pending = False
         self.on_footstep = None  # Called once per footstep or landing.
         self.on_jump = None  # Called when the character pushes off the ground.
+        self.on_land = None  # Called with (x, feet y) when touching down after a jump.
         self.air_time = 0.0
         self.step_pending = False
 
@@ -126,6 +127,8 @@ class Player:
             walked = self.step_pending and abs(self.x - start_x) > .5
             if (walked or landed) and not self.in_water and self.on_footstep is not None:
                 self.on_footstep()
+            if landed and not self.in_water and self.on_land is not None:
+                self.on_land(self.x, self.bottom)
             self.step_pending = False
             return
         self.x += dx * self.SPEED * dt

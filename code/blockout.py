@@ -8,6 +8,7 @@ from .stage_art import StageArt
 from .door_effect import DoorEffectRenderer
 from .forest_lighting import ForestLighting
 from .gameplay_leaves import GameplayLeaves
+from .ground_effects import GrassField, LandingDust
 
 
 class ForestBlockout:
@@ -26,11 +27,15 @@ class ForestBlockout:
         self.door_effect = DoorEffectRenderer()
         self.lighting = ForestLighting()
         self.leaves = GameplayLeaves()
+        self.grass = GrassField()
+        self.dust = LandingDust()
         self.time = 0.0
         self.scroll_rates = (0, .12, .24, .4, .6)
 
-    def update(self, dt):
+    def update(self, dt, player=None):
         self.time += dt
+        self.grass.update(dt, player)
+        self.dust.update(dt)
 
     def handle_event(self, event, enabled=True):
         if event.type == pico2d.SDL_WINDOWEVENT:
@@ -61,6 +66,9 @@ class ForestBlockout:
             self.lighting.draw_player_glow(player, camera_x, camera_y, self.time)
 
     def draw_overlay(self, camera_x, player, camera_y=0):
+        # Grass and dust sit around the feet, in front of the character.
+        self.grass.draw(camera_x, camera_y, colored=self.colored)
+        self.dust.draw(camera_x, camera_y, colored=self.colored)
         self.stage.draw_water(camera_x, camera_y)
         # Water keeps its full source color. Revealing only the character's
         # own alpha silhouette avoids making the rest of the water see-through.
