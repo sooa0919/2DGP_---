@@ -19,6 +19,11 @@ class MusicManager:
     # drawn in, a ting scattering outward when it is given or switched.
     COLOR_SOUNDS = {'take': ROOT / 'sound/sound/color/color_take.wav',
                     'give': ROOT / 'sound/sound/color/color_give.wav'}
+    # A leafy rustle with a rising shoot while a vine grows, and the same
+    # sound reversed while it withers (tools/make_vine_sounds.py).
+    VINE_SOUNDS = {(kind, grow): ROOT / f'sound/sound/vine/{kind}_{"grow" if grow else "wither"}.wav'
+                   for kind in ('vine', 'lift') for grow in (True, False)}
+    VINE_GAIN = .55
     COLOR_KINDS = {'extract': 'take', 'reclaim': 'take',
                    'deposit': 'give', 'give': 'give', 'switch': 'give'}
     COLOR_GAIN = .45
@@ -86,6 +91,18 @@ class MusicManager:
         if self.jump_sound is not None:
             self.jump_sound.set_volume(round(self.effects_volume * self.JUMP_GAIN * 128 / 100))
             self.jump_sound.play()
+
+    def play_vine(self, growing, lift=False):
+        key = ('lift' if lift else 'vine', growing)
+        if key not in self.color_sounds:
+            try:
+                self.color_sounds[key] = pico2d.load_wav(str(self.VINE_SOUNDS[key]))
+            except OSError:
+                self.color_sounds[key] = None
+        sound = self.color_sounds[key]
+        if sound is not None:
+            sound.set_volume(round(self.effects_volume * self.VINE_GAIN * (1 if growing else .7) * 128 / 100))
+            sound.play()
 
     def play_color(self, kind):
         name = self.COLOR_KINDS.get(kind)

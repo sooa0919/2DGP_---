@@ -149,6 +149,7 @@ def main():
                     player.on_footstep = music.play_footstep
                     player.on_jump = music.play_jump
                     player.on_land = background.dust.spawn
+                    level.on_vine = music.play_vine
                     player.enter_level(level)
                     player.start_wake_up()
                     camera = Camera(SCREEN_WIDTH, level.width,
