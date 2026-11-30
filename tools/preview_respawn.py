@@ -47,6 +47,15 @@ def main():
             frames.append(render())
         frames[0].save(output / 'interaction_mouse.gif', append_images=frames[1:],
                        save_all=True, duration=400, loop=0)
+        tutorial.mouse_pos = None
+        player.start_wake_up()
+        wake_frames = []
+        for _ in range(20):
+            wake_frames.append(render().resize((864, 486), Image.Resampling.LANCZOS))
+            player.update(.1)
+            bg.update(.1)
+        wake_frames[0].save(output / 'wake_up_start.gif', append_images=wake_frames[1:],
+                            save_all=True, duration=100, loop=0)
         camera.snap_to(1120, 160)
         player.x, player.y = 1120, 180+player.FOOT_OFFSET
         player.grounded = False
@@ -59,14 +68,16 @@ def main():
                 break
         fade.update(0, level, player, camera, colors, tutorial)
         frames = [render().resize((864, 486), Image.Resampling.LANCZOS)]
-        for _ in range(29):
+        for _ in range(59):
             fade.update(.05, level, player, camera, colors, tutorial)
+            if not fade.active:
+                player.update(.05)
             frames.append(render().resize((864, 486), Image.Resampling.LANCZOS))
         animation = falling+frames
         animation[0].save(output / 'respawn_fade.gif', append_images=animation[1:],
                        save_all=True, duration=50, loop=0)
         contact = Image.new('RGB', (1728, 972))
-        for i, frame in enumerate((3, 9, 16, 29)):
+        for i, frame in enumerate((3, 9, 16, 59)):
             contact.paste(frames[frame], ((i % 2)*864, (i // 2)*486))
         contact.save(output / 'respawn_fade_contact.png')
 

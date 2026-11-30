@@ -24,7 +24,8 @@
 화면 아래 설명·조작 패널은 표시하지 않으며, 머리 위 키 안내와 보유 색 HUD는 유지합니다.
 타이틀·UI·맵 그림은 선형 필터로 확대·축소합니다.
 캐릭터는 새 256×256 프레임 시트를 부드러운 축소 필터로 표시하며, 키 아이콘·픽셀 숲 배경은 픽셀 경계를 유지하는 필터를 사용합니다.
-캐릭터 대기는 8×2의 16장, 달리기는 10장, 점프는 4장입니다. 점프 앞 2장은 상승, 뒤 2장은 하강에 쓰며, 회색 시트는 `idle_gray.png`·`run_gray.png`·`jump_gray.png`를 직접 사용합니다. 프레임별 발끝을 바닥에 맞추고 기존 표시 크기와 이동·충돌 설정은 유지합니다.
+캐릭터 대기는 8×2의 16장, 달리기는 10장, 점프는 4장입니다. 점프 앞 2장은 상승, 뒤 2장은 하강에 쓰며, 회색 시트는 `idle_gray.png`·`run_gray.png`·`jump_gray.png`를 직접 사용합니다. 프레임별 발끝을 바닥에 맞추고 기존 이동·충돌 설정은 유지합니다.
+캐릭터 그림은 기존보다 약 10% 크게 표시하며 충돌과 이동 설정은 유지합니다. 새 게임 시작과 추락 재시작에서는 페이드 인 뒤 `wake_up.webp`의 다섯 동작을 약 1.36초 동안 한 번 재생하고 대기로 돌아갑니다. 일어나는 동안 이동·점프·색 상호작용은 잠시 멈춥니다.
 
 ## 조작
 
@@ -139,6 +140,8 @@ R을 누르면 엘리베이터 위치·장치·물·색·캐릭터가 모두 초
 - 숲 조명 텍스처 생성: `python tools/prepare_forest_lighting.py`
 - 캐릭터 색별 빛·흑백 햇빛 비교: `python tools/preview_player_lighting.py` → `previews/stage1/player_lighting_comparison.png`
 - 캐릭터 시트 애니메이션·발끝 정렬 확인: `python tools/preview_character.py` → `previews/character/updated_sheets.gif`
+- 기상 시트 변경 후 변환: `python tools/prepare_wake_up.py`
+- 첫 시작 기상 애니메이션: `python tools/preview_respawn.py` → `previews/stage1/wake_up_start.gif`
 - 돌/먼지 텍스처 생성: `python tools/prepare_door_effect.py`
 - 설정 화면: `python tools/preview_settings.py`
 - 음량 슬라이더 동작: `previews/settings_slider.gif`
