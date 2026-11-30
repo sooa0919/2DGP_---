@@ -195,8 +195,13 @@ def grayscale(image):
 
 
 def main():
+    try:
+        from tools.color_adjust import saturate
+    except ModuleNotFoundError:
+        from color_adjust import saturate
     for frame in range(FRAMES):
-        image = render(frame)
+        # A slight saturation lift, gentler than the character's.
+        image = saturate(render(frame))
         image.save(FOLDER / f'blue_sprout_{frame}.png')
         grayscale(image).save(FOLDER / f'blue_sprout_{frame}_gray.png')
 

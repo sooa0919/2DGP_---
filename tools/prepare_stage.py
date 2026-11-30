@@ -41,8 +41,17 @@ def main():
             sheets[name] = image.convert('RGBA').resize(STAGE_SIZE, Image.Resampling.LANCZOS)
     manifest = {}
 
+    try:
+        from tools.color_adjust import saturate
+    except ModuleNotFoundError:
+        from color_adjust import saturate
+    # Color sources get a slight saturation lift so they read in the gray world.
+    SOURCES = ('lamp_door', 'source_ceiling')
+
     def save(name, image, bounds, behind_terrain=False):
         crop = image.crop(bounds)
+        if name in SOURCES:
+            crop = saturate(crop)
         if behind_terrain:
             # Clip the WATER layer only. This lets it tint the player while
             # keeping opaque tiles in front, without changing any tile pixels.
@@ -82,7 +91,7 @@ def main():
     source_mask.putdata([255 if a and g > r + 10 and b > r + 10 else 0
                          for r, g, b, a in pixels])
     colored_source = stage.copy()
-    colored_source.paste(source, ceiling_bounds[:2], source_mask)
+    colored_source.paste(saturate(source), ceiling_bounds[:2], source_mask)
     colored_source.crop((3072, 0, 4096, 1008)).save(folder / 'stage_3_source.png')
     empty_source = terrain.copy()
     empty_source.paste(stage.crop(ceiling_bounds), ceiling_bounds[:2], source_mask)
