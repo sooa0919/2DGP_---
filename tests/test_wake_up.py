@@ -32,7 +32,7 @@ class WakeUpTests(unittest.TestCase):
             player.draw(0)
             args = player.current_images['wake_up'].clip_composite_draw.call_args.args
             self.assertEqual(args[:4], (i*256, 0, 256, 256))
-            self.assertEqual(args[-2:], (79, 79))
+            self.assertEqual(args[-2:], (86, 86))
             player.update(duration)
             self.assertEqual((player.x, player.y), position)
         self.assertFalse(player.waking_up)
@@ -67,5 +67,5 @@ class WakeUpTests(unittest.TestCase):
                 args = player.current_images['wake_up'].clip_composite_draw.call_args.args
                 alpha = sheet.crop((i*256, 0, (i+1)*256, 256)).getchannel('A')
                 foot = alpha.point(lambda a: 255 if a >= 128 else 0).getbbox()[3]
-                self.assertAlmostEqual(args[7]-79/2+(256-foot)*79/256, player.bottom, delta=1)
+                self.assertAlmostEqual(args[7]-86/2+(256-foot)*86/256, player.bottom, delta=1)
                 self.assertEqual((player.left, player.bottom, player.right, player.top), bounds)

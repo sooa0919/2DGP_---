@@ -8,7 +8,7 @@ from .settings import GROUND_HEIGHT, IMAGE_ROOT, SCREEN_HEIGHT, WORLD_WIDTH
 class Player:
     SIZE = 64
     DRAW_SIZE = 72
-    VISUAL_SCALE = 1.1
+    VISUAL_SCALE = 1.2
     SOURCE_SIZE = 256
     SHEET_ROWS = {'idle': 2, 'run': 1, 'jump': 1, 'fall': 1, 'wake_up': 1}
     # Visible foot edges in the updated 256px source cells.

@@ -38,5 +38,5 @@ class JumpAnimationTests(unittest.TestCase):
             player.state, player.frame = state, 0
             player.draw(0)
             args = player.current_images[state].clip_composite_draw.call_args.args
-            self.assertEqual(args[-2:], (79, 79))
+            self.assertEqual(args[-2:], (86, 86))
             self.assertEqual((player.left, player.bottom, player.right, player.top), bounds)

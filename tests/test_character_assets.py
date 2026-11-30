@@ -71,7 +71,7 @@ class CharacterAssetTests(unittest.TestCase):
     def test_frame_crops_sizes_and_foot_alignment_match_all_four_supplied_colors(self):
         for color in ('blue', 'green', 'yellow', 'gray'):
             self.player.color = None if color == 'gray' else color
-            for state, count, size in (('idle', 16, 79), ('run', 10, 79), ('jump', 4, 79)):
+            for state, count, size in (('idle', 16, 86), ('run', 10, 86), ('jump', 4, 86)):
                 self.player.state = state
                 with Image.open(IMAGE_ROOT / f'character/{state}/{state}_{color}.png') as sheet:
                     for frame in range(count):
