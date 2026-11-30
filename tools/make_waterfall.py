@@ -32,12 +32,15 @@ CAP_TOP = [(304, 727), (313, 737), (333, 745), (360, 750), (396, 750),
 # The basin fills the groove in the tile with a level surface. Below that
 # surface it follows the groove's measured walls and floor exactly, so the
 # tile's own inked rim stays visible around the water.
-POOL_LEVEL = 30
+POOL_LEVEL = 54
 RIGHT_EDGE = [(464, 660), (463, 420), (463, 160), (463, 90), (463, POOL_LEVEL)]
-POOL = [(522.5, POOL_LEVEL), (520, 23), (516, 15), (512, 11), (508, 10),
+POOL = [(538.6, POOL_LEVEL), (538, 53), (537, 48), (536, 46), (535, 43),
+        (534, 40), (532, 38), (530, 37), (527, 36), (525, 34), (524, 33),
+        (522, 29), (520, 24), (518, 19), (516, 16), (512, 11), (508, 10),
         (504, 8), (500, 6), (496, 5), (480, 4), (452, 3), (420, 4), (380, 3),
         (356, 2), (352, 4), (348, 6), (344, 7), (340, 9), (336, 14),
-        (332, 19), (328, 22), (325.5, POOL_LEVEL)]
+        (332, 19), (328, 22), (326, 25), (325, 30), (324, 33), (323, 37),
+        (322, 39), (320, 40), (318, 42), (317, 43), (316.5, POOL_LEVEL)]
 LEFT_EDGE = [(357, POOL_LEVEL), (357, 90), (357, 420), (357, 650), (358, 716)]
 CAP_BOTTOM = [(345, 718), (325, 721), (306, 724)]
 # Smooth the cap and column; keep the basin's measured points as they are.
@@ -173,7 +176,7 @@ def draw_pool(frame):
     layer = Image.new('RGBA', size(), (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer)
     # Deeper water toward the groove's floor.
-    for depth, color in ((10, MID), (20, DEEP)):
+    for depth, color in ((14, MID), (32, DEEP)):
         draw.rectangle((*to_px(BOUNDS[0], POOL_LEVEL - depth), *to_px(BOUNDS[2], 0)),
                        fill=color + (100,))
     # Flat ripple lines slide outward from the foot of the column.
@@ -181,29 +184,86 @@ def draw_pool(frame):
         for i in range(3):
             t = (frame / FRAMES + i / 3) % 1
             for row, (y, length) in enumerate(((POOL_LEVEL - 5, 14), (POOL_LEVEL - 12, 10))):
-                x = edge + side * (4 + (t + row * .15) % 1 * 58)
+                x = edge + side * (16 + (t + row * .15) % 1 * 52)
                 alpha = round(230 * (1 - (t + row * .15) % 1))
                 draw.line((*to_px(x, y), *to_px(x + side * length, y)),
                           fill=LIGHT + (alpha,), width=2 * SS)
     return layer
 
 
-def foam_mask(frame):
-    """Churning foam at the foot of the column; each puff pulses in a loop."""
+def wave(frame, x, terms):
+    """Loop-safe ripple: every term advances by whole cycles per loop."""
+    return sum(amp * math.sin(k * x + 2 * math.pi * (speed * frame / FRAMES + phase))
+               for amp, k, speed, phase in terms)
+
+
+SPLASH_LEFT, SPLASH_RIGHT = COLUMN_LEFT - 22, COLUMN_RIGHT + 22
+
+
+def splash_profile(frame, x):
+    """Height of the churning white water above the surface at x."""
+    u = (x - SPLASH_LEFT) / (SPLASH_RIGHT - SPLASH_LEFT)
+    envelope = max(0, math.sin(math.pi * u)) ** .7
+    return envelope * (12 + wave(frame, x, ((3, .19, 1, 0), (2, .41, -2, .3), (1.2, .83, 3, .6))))
+
+
+def splash_tips(frame):
+    """Thin, outward-leaning spray tongues rising out of the churn."""
+    rng = random.Random(7)
+    tips = []
+    for i in range(9):
+        x = SPLASH_LEFT + 14 + i * (SPLASH_RIGHT - SPLASH_LEFT - 28) / 8 + rng.uniform(-4, 4)
+        phase = rng.random()
+        life = (frame / FRAMES + phase) % 1
+        height = rng.uniform(9, 18) * math.sin(math.pi * life)
+        if height < 2:
+            continue
+        side = -1 if x < (COLUMN_LEFT + COLUMN_RIGHT) / 2 else 1
+        base = POOL_LEVEL + splash_profile(frame, x) - 2
+        half = rng.uniform(2.2, 3.6)
+        lean = side * height * rng.uniform(.35, .7)
+        tips.append(smooth([(x - half, base), (x - half * .4 + lean * .55, base + height * .6),
+                            (x + lean, base + height), (x + half * .5 + lean * .6, base + height * .5),
+                            (x + half, base)], samples=5))
+    return tips
+
+
+def draw_splash(frame):
+    """White water where the fall strikes the surface, inked like the tiles:
+    one thin, broken contour on top and short blue hatching inside."""
     mask = Image.new('L', size(), 0)
     draw = ImageDraw.Draw(mask)
-    rng = random.Random(7)
-    # Low, wide puffs resting on the level surface around the column's foot.
-    puffs = [(348, 33, 9, 5), (364, 36, 12, 8), (382, 39, 13, 9), (402, 40, 14, 9),
-             (422, 40, 13, 9), (442, 39, 13, 9), (460, 36, 12, 8), (476, 33, 9, 5),
-             (392, 33, 11, 6), (432, 33, 11, 6)]
-    for x, y, rx, ry in puffs:
-        phase = rng.random()
-        wave = 1 + .15 * math.sin(2 * math.pi * (frame / FRAMES + phase))
-        rx, ry = rx * wave, ry * wave
-        y += 1.5 * math.sin(2 * math.pi * (frame / FRAMES + phase + .25))
-        draw.ellipse((*to_px(x - rx, y + ry), *to_px(x + rx, y - ry)), fill=255)
-    return mask
+    top = [(x, POOL_LEVEL + splash_profile(frame, x)) for x in range(SPLASH_LEFT, SPLASH_RIGHT + 1, 2)]
+    draw.polygon(px_polygon(top + [(SPLASH_RIGHT, POOL_LEVEL - 3), (SPLASH_LEFT, POOL_LEVEL - 3)]), fill=255)
+    for tip in splash_tips(frame):
+        draw.polygon(px_polygon(tip), fill=255)
+    layer = Image.new('RGBA', size(), (0, 0, 0, 0))
+    paste_color(layer, FOAM, mask)
+    # Pale blue underside where the foam sinks back into the pool.
+    under = Image.new('L', size(), 0)
+    ImageDraw.Draw(under).rectangle((0, to_px(0, POOL_LEVEL + 3)[1], under.width, under.height), fill=255)
+    tint = Image.new('RGBA', size(), LIGHT + (0,))
+    tint.putalpha(ImageChops.multiply(mask, under.point(lambda v: v * 200 // 255)))
+    layer.alpha_composite(tint)
+    # Thin contour, left open in places as in the hand-inked terrain.
+    ring = ink_ring(mask, 1)
+    ImageDraw.Draw(ring).rectangle((0, to_px(0, POOL_LEVEL + 1)[1], ring.width, ring.height), fill=0)
+    gaps = ImageDraw.Draw(ring)
+    rng = random.Random(frame // 3)
+    for _ in range(5):
+        x = rng.uniform(SPLASH_LEFT, SPLASH_RIGHT)
+        gaps.rectangle((*to_px(x, POOL_LEVEL + 40), *to_px(x + rng.uniform(4, 9), POOL_LEVEL)), fill=0)
+    ink = Image.new('RGBA', size(), INK + (0,))
+    ink.putalpha(ring.point(lambda v: v * 190 // 255))
+    layer.alpha_composite(ink)
+    # Broken fold lines inside the churn, following its contour.
+    hatch = ImageDraw.Draw(layer)
+    for i in range(8):
+        start = SPLASH_LEFT + 8 + ((i + frame / FRAMES) % 8) * (SPLASH_RIGHT - SPLASH_LEFT - 16) / 8
+        segment = [(x, POOL_LEVEL + 1 + splash_profile(frame, x) * .5)
+                   for x in (start + k * 2 for k in range(6))]
+        hatch.line(px_polygon(segment), fill=MID + (170,), width=SS)
+    return layer
 
 
 def draw_droplets(frame):
@@ -213,15 +273,16 @@ def draw_droplets(frame):
     rng = random.Random(11)
     for i in range(10):
         side = -1 if i % 2 else 1
-        x0 = 410 + side * rng.uniform(20, 48)
+        x0 = 410 + side * rng.uniform(20, 58)
         vx, vy = side * rng.uniform(35, 75), rng.uniform(70, 110)
         phase, radius = rng.random(), rng.uniform(1.6, 3)
         t = ((frame / FRAMES + phase) % 1) * .75
-        x, y = x0 + vx * t, 44 + vy * t - 260 * t * t
+        x, y = x0 + vx * t, POOL_LEVEL + 10 + vy * t - 260 * t * t
         if y < POOL_LEVEL + 4:
             continue
-        box = (*to_px(x - radius - .8, y + radius + .8), *to_px(x + radius + .8, y - radius - .8))
-        draw.ellipse(box, fill=INK + (200,))
+        radius *= .8
+        box = (*to_px(x - radius - .6, y + radius + .6), *to_px(x + radius + .6, y - radius - .6))
+        draw.ellipse(box, fill=MID + (220,))
         draw.ellipse((*to_px(x - radius, y + radius), *to_px(x + radius, y - radius)), fill=FOAM + (255,))
     return layer
 
@@ -233,9 +294,9 @@ def draw_mist(frame):
     for i in range(6):
         phase = (frame / FRAMES + i / 6) % 1
         x = 360 + rng.uniform(0, 100)
-        y = 52 + phase * 46
+        y = POOL_LEVEL + 20 + phase * 46
         r = 9 + phase * 10
-        alpha = round(45 * math.sin(math.pi * phase))
+        alpha = round(25 * math.sin(math.pi * phase))
         draw.ellipse((*to_px(x - r, y + r), *to_px(x + r, y - r)), fill=FOAM + (alpha,))
     return layer.filter(ImageFilter.GaussianBlur(3 * SS))
 
@@ -266,12 +327,7 @@ def render(frame):
     ImageDraw.Draw(ring).rectangle((0, to_px(0, POOL_LEVEL - 1)[1], ring.width, ring.height), fill=0)
     paste_color(image, INK, ring)
     image.alpha_composite(draw_mist(frame))
-    foam = foam_mask(frame)
-    paste_color(image, INK, ink_ring(foam, SS))
-    paste_color(image, FOAM, foam)
-    # Soft blue shadow inside the lower half of each foam puff.
-    shade = ImageChops.subtract(foam, foam.transform(foam.size, Image.AFFINE, (1, 0, 0, 0, 1, 4 * SS)))
-    paste_color(image, LIGHT, shade)
+    image.alpha_composite(draw_splash(frame))
     image.alpha_composite(draw_droplets(frame))
     return image.resize((BOUNDS[2] - BOUNDS[0], BOUNDS[3] - BOUNDS[1]), Image.Resampling.LANCZOS)
 
