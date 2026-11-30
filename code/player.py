@@ -82,6 +82,7 @@ class Player:
         self.on_land = None  # Called with (x, feet y) when touching down after a jump.
         self.air_time = 0.0
         self.step_pending = False
+        self.bounce = None  # (start x, start bottom, end x, end bottom, elapsed)
 
     def handle_event(self, event):
         if self.waking_up:
@@ -115,6 +116,9 @@ class Player:
             self.state, self.frame = 'idle', 0.0
             return
         if self.respawn_pending:
+            return
+        if self.bounce is not None:
+            self._update_bounce(dt)
             return
         dx = int(pico2d.SDLK_d in self.keys) - int(pico2d.SDLK_a in self.keys)
         if self.level is not None:
@@ -166,6 +170,7 @@ class Player:
         self.ignored_platforms.clear()
         self.drop_serial = 0
         self.respawn_pending = False
+        self.bounce = None
 
     def start_wake_up(self):
         self.waking_up = True
@@ -393,33 +398,63 @@ class Player:
     def has_blue(self, value):
         self.color = 'blue' if value else None
 
+    BOUNCE_TIME = .34
+    BOUNCE_HEIGHT = 46
+
+    def start_bounce(self, x, bottom):
+        """Hop sideways in an arc to (x, bottom), then fall back to normal physics."""
+        self.bounce = (self.x, self.bottom, x, bottom, 0.0)
+        self.facing = 1 if x >= self.x else -1
+        self.velocity_y = 0.0
+        self.grounded = False
+
+    def _update_bounce(self, dt):
+        x0, b0, x1, b1, elapsed = self.bounce
+        elapsed = min(self.BOUNCE_TIME, elapsed + max(0.0, dt))
+        t = elapsed / self.BOUNCE_TIME
+        ease = 1 - (1 - t) ** 2
+        peak = max(b0, b1) + self.BOUNCE_HEIGHT
+        # A parabola through the start, the raised peak and the landing point.
+        bottom = (1 - t) ** 2 * b0 + 2 * (1 - t) * t * (2 * peak - (b0 + b1) / 2) + t * t * b1
+        self.x = x0 + (x1 - x0) * ease
+        self.y = bottom + self.FOOT_OFFSET
+        self.state = 'jump'
+        self.frame = min(3.0, t * 4)
+        if elapsed >= self.BOUNCE_TIME:
+            self.bounce = None
+            self.velocity_y = -60.0
+            self.air_time = self.LANDING_AIR_TIME
+        else:
+            self.bounce = (x0, b0, x1, b1, elapsed)
+
     def resolve_solid_water(self, pool):
         if hasattr(pool, 'frozen_platforms'):
             touching = [p for p in pool.frozen_platforms if p.right > self.left and p.left < self.right
                         and p.top > self.bottom and p.bottom < self.top]
             if not touching:
                 return
-            if pool.is_waterfall and self.bottom >= 96:
-                # Leave through the nearer side of the whole connected column,
-                # which can be wider than the character itself.
-                level = [p for p in pool.frozen_platforms if p.top > self.bottom and p.bottom < self.top]
-                left = min(p.left for p in touching)
-                right = max(p.right for p in touching)
-                grown = True
-                while grown:
-                    grown = False
-                    for p in level:
-                        if p.left < left <= p.right:
-                            left, grown = p.left, True
-                        if p.left <= right < p.right:
-                            right, grown = p.right, True
-                left -= self.HALF_WIDTH
-                right += self.HALF_WIDTH
-                self.x = min((left, right), key=lambda x: abs(x - self.x))
-            else:
-                self.y = max(p.top for p in touching) + self.FOOT_OFFSET
-                self.velocity_y = 0
-                self.grounded = True
+            # Water that freezes around the character throws it sideways out
+            # through the nearer edge of the connected ice, never on top.
+            level = [p for p in pool.frozen_platforms if p.top > self.bottom and p.bottom < self.top]
+            left = min(p.left for p in touching)
+            right = max(p.right for p in touching)
+            grown = True
+            while grown:
+                grown = False
+                for p in level:
+                    if p.left < left <= p.right:
+                        left, grown = p.left, True
+                    if p.left <= right < p.right:
+                        right, grown = p.right, True
+            left -= self.HALF_WIDTH + 2
+            right += self.HALF_WIDTH + 2
+            x = min((left, right), key=lambda x: abs(x - self.x))
+            bottom = self.bottom
+            surface = (self.level.terrain_surface(x, self.bottom, 80)
+                       if self.level is not None and hasattr(self.level, 'terrain_surface') else None)
+            if surface is not None:
+                bottom = max(bottom, surface[1])
+            self.start_bounce(x, bottom)
             return
         if (self.right > pool.left and self.left < pool.right
                 and self.bottom < pool.top and self.top > pool.bottom):

@@ -169,7 +169,7 @@ class TerrainSlopeTests(unittest.TestCase):
         self.assertTrue(player.grounded)
         self.assertAlmostEqual(player.bottom, 79, delta=4)
 
-    def test_refreezing_basin_lifts_character_onto_foam_instead_of_into_bank(self):
+    def test_refreezing_basin_bounces_character_sideways_onto_the_bank(self):
         level = IllustratedLevel()
         player = self.player(level)
         water = level.water[0]
@@ -177,6 +177,29 @@ class TerrainSlopeTests(unittest.TestCase):
         player.x, player.y = 450, player.FOOT_OFFSET
         water.has_blue = False
         player.resolve_solid_water(water)
-        self.assertAlmostEqual(player.x, 450)
+        heights = []
+        for _ in range(120):
+            player.update(1/120)
+            heights.append(player.bottom)
+        # It hops over the bank to the side instead of rising onto the ice.
+        self.assertGreater(player.x, 538)
         self.assertGreaterEqual(player.bottom, 70)
+        self.assertLess(max(heights), 79 + player.BOUNCE_HEIGHT + 10)
         self.assertTrue(player.grounded)
+        self.assertFalse(water.overlaps(player.left, player.bottom, player.right, player.top))
+
+    def test_refreezing_pond_bounces_character_out_through_the_nearer_side(self):
+        level = IllustratedLevel()
+        player = self.player(level)
+        pond = level.water[1]
+        pond.has_blue = True
+        for start, side in ((2520, -1), (2640, 1)):
+            player.x, player.y = start, 35 + player.FOOT_OFFSET
+            pond.has_blue = False
+            player.resolve_solid_water(pond)
+            for _ in range(120):
+                player.update(1/120)
+            self.assertEqual(side, 1 if player.x > start else -1)
+            self.assertFalse(pond.overlaps(player.left, player.bottom, player.right, player.top))
+            self.assertTrue(player.grounded)
+            pond.has_blue = True
