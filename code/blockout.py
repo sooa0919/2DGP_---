@@ -41,7 +41,7 @@ class ForestBlockout:
                 self.colored = not self.colored
             self.palette_key_down = True
 
-    def draw(self, camera_x, camera_y=0):
+    def draw(self, camera_x, camera_y=0, player=None):
         height = max(SCREEN_HEIGHT, self.level.height)
         width = round(height * SCREEN_WIDTH / SCREEN_HEIGHT)
         self.stage.colored = self.colored
@@ -55,6 +55,8 @@ class ForestBlockout:
         self.diamonds.draw(self.level.color_sources, camera_x, camera_y)
         self.stage.draw_devices(camera_x, camera_y, include_water=False)
         self.stage.draw_terrain(camera_x, camera_y)
+        if player is not None:
+            self.lighting.draw_player_glow(player, camera_x, camera_y, self.time)
 
     def draw_overlay(self, camera_x, player, camera_y=0):
         self.stage.draw_water(camera_x, camera_y)
@@ -64,5 +66,5 @@ class ForestBlockout:
             player.draw(camera_x, camera_y, opacity=.65)
         self.door_effect.draw(self.level.door_effect, camera_x, camera_y)
         self.lighting.draw(self.level, camera_x, camera_y, self.time,
-                           colored=self.colored, player=player)
+                           colored=self.colored)
         self.leaves.draw_foreground(camera_x, camera_y, self.time)

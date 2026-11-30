@@ -25,7 +25,7 @@ def main():
 
         def render():
             renderer.canvas = Image.new('RGB', (1152, 648))
-            bg.draw(0, 0)
+            bg.draw(0, 0, player=player)
             player.draw(0, 0)
             bg.draw_overlay(0, player, 0)
             return renderer.canvas.copy()

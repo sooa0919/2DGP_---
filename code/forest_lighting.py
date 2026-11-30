@@ -25,7 +25,7 @@ class ForestLighting:
         image.draw(x, y, size, size)
         image.opacify(1)
 
-    def draw(self, level, camera_x, camera_y, time, colored=False, player=None):
+    def draw(self, level, camera_x, camera_y, time, colored=False):
         self.shade.draw(SCREEN_WIDTH/2, SCREEN_HEIGHT/2, SCREEN_WIDTH, SCREEN_HEIGHT)
         sunray = self.sunray if colored else self.gray_sunray
         scroll = camera_x * .09 % 480
@@ -56,9 +56,6 @@ class ForestLighting:
             if vine.active:
                 self.glow((vine.left+vine.stem_right)/2, vine.bottom+25, 'green', 100, .28,
                           camera_x, camera_y)
-        if player is not None:
-            self.draw_player_glow(player, camera_x, camera_y, time)
-
     def draw_player_glow(self, player, camera_x, camera_y, time):
         # The player's actual color remains independent of the map preview.
         color = player.color if player.color in ('blue', 'green', 'yellow') else 'white'

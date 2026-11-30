@@ -27,7 +27,7 @@ def main():
 
         def render(x=0, y=0, collisions=False):
             renderer.canvas = Image.new('RGB', (1152, 648))
-            bg.draw(x, y)
+            bg.draw(x, y, player=player)
             player.draw(x, y)
             bg.draw_overlay(x, player, y)
             if collisions:

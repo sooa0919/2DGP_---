@@ -93,3 +93,39 @@ class ForestLightingTests(unittest.TestCase):
         self.lighting.draw_object_shadows(300, 100)
         call = self.lighting.object_shadows[0].clip_draw.call_args
         self.assertEqual(call.args, (300, 100, 724, 648, 362, 324, 724, 648))
+
+    def test_player_halo_changes_surroundings_without_washing_out_opaque_body(self):
+        from code.blockout import ForestBlockout
+        from code.player import Player
+        from tools import preview_levels as renderer
+        from tools.preview_tutorial import rectangle
+
+        original = renderer.canvas
+        try:
+            with patch('pico2d.load_image', side_effect=renderer.Sprite), \
+                    patch('pico2d.draw_rectangle', side_effect=rectangle):
+                level = IllustratedLevel()
+                bg = ForestBlockout(level)
+                player = Player(level)
+                player.enter_level(level)
+                player.color = 'blue'
+                renderer.canvas = Image.new('RGBA', (1152, 648))
+                player.draw(0, 0)
+                alpha = np.array(renderer.canvas.getchannel('A'))
+
+                def render():
+                    renderer.canvas = Image.new('RGB', (1152, 648))
+                    bg.draw(0, 0, player=player)
+                    player.draw(0, 0)
+                    bg.draw_overlay(0, player, 0)
+                    return np.array(renderer.canvas)
+
+                halo = render()
+                with patch.object(bg.lighting, 'draw_player_glow'):
+                    baseline = render()
+                changed = np.any(halo != baseline, axis=2)
+                self.assertTrue((alpha == 255).any())
+                self.assertFalse(changed[alpha == 255].any())
+                self.assertTrue(changed[alpha == 0].any())
+        finally:
+            renderer.canvas = original

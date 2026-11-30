@@ -154,7 +154,7 @@ def main():
             camera.follow(target_x, target_y, dt)
             view_x, view_y = scene_position(camera, level)
             clear_canvas()
-            background.draw(view_x, view_y)
+            background.draw(view_x, view_y, player=player)
             player.draw(view_x, view_y)
             background.draw_overlay(view_x, player, view_y)
             collision_debug.draw(level, player, view_x, view_y)

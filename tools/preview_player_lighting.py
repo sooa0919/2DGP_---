@@ -30,7 +30,7 @@ def main():
             for column, colored in enumerate((False, True)):
                 bg.colored = colored
                 renderer.canvas = Image.new('RGB', (1152, 648))
-                bg.draw(1550, 0)
+                bg.draw(1550, 0, player=player)
                 player.draw(1550, 0)
                 bg.draw_overlay(1550, player, 0)
                 label = ('COLOR' if colored else 'GRAY') + ' / ' + (color or 'white')
