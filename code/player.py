@@ -8,8 +8,6 @@ from .settings import GROUND_HEIGHT, IMAGE_ROOT, SCREEN_HEIGHT, WORLD_WIDTH
 class Player:
     SIZE = 64
     DRAW_SIZE = 72
-    RUN_DRAW_SIZE = 80
-    JUMP_DRAW_SIZE = 88
     VISUAL_SCALE = 1.1
     SOURCE_SIZE = 256
     SHEET_ROWS = {'idle': 2, 'run': 1, 'jump': 1, 'fall': 1, 'wake_up': 1}
@@ -152,9 +150,7 @@ class Player:
 
     @property
     def draw_size(self):
-        base = (self.RUN_DRAW_SIZE if self.state == 'run' else
-                self.JUMP_DRAW_SIZE if self.state in ('jump', 'fall') else self.DRAW_SIZE)
-        return round(base*self.VISUAL_SCALE)
+        return round(self.DRAW_SIZE*self.VISUAL_SCALE)
 
     @property
     def drop_platforms(self):
@@ -314,11 +310,17 @@ class Player:
         image = self.current_images[state]
         cell = image.h // self.SHEET_ROWS[state]
         count = (image.w // cell) * self.SHEET_ROWS[state]
-        start = max(0, count - 2) if state == "fall" else 0
-        end = max(1, count - 2) if state == "jump" else count
+        if not self.grounded:
+            # Follow the jump arc once instead of flapping between two poses.
+            launch = getattr(self.level, 'jump_speed', self.JUMP_SPEED)
+            pose = (0 if self.velocity_y > launch*.65 else
+                    1 if self.velocity_y > 100 else
+                    2 if self.velocity_y > -140 else 3)
+            self.state, self.frame = state, float(min(count-1, pose))
+            return
         if state != self.state:
-            self.state, self.frame = state, float(start)
-        self.frame = start + (self.frame - start + self.ANIMATION_FPS[state] * dt) % (end - start)
+            self.state, self.frame = state, 0.0
+        self.frame = (self.frame + self.ANIMATION_FPS[state] * dt) % count
 
     def draw(self, camera_x, camera_y=0, opacity=1.0):
         image = self.current_images[self.state]

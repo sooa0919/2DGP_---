@@ -48,19 +48,20 @@ class CharacterAssetTests(unittest.TestCase):
         self.assertFalse(any('_grey.png' in path for path in paths))
         self.assertNotIn(str(IMAGE_ROOT / "background/grayscale/character/run.png"), paths)
 
-    def test_jump_rises_with_first_two_frames_and_falls_with_last_two(self):
+    def test_jump_poses_follow_vertical_speed_without_looping(self):
         for has_blue in (True, False):
             self.player.has_blue = has_blue
             self.player.grounded = False
-            for velocity, state, valid in ((100, "jump", (0, 1)), (-100, "fall", (2, 3))):
+            for velocity, state, frame in ((500, 'jump', 0), (250, 'jump', 1),
+                                           (50, 'jump', 2), (-50, 'fall', 2), (-250, 'fall', 3)):
                 self.player.velocity_y = velocity
                 for _ in range(12):
                     self.player._animate(0.1, 0)
                     self.assertEqual(self.player.state, state)
-                    self.assertIn(int(self.player.frame), valid)
+                    self.assertEqual(int(self.player.frame), frame)
                     self.player.draw(0)
                     args = self.player.current_images[state].clip_composite_draw.call_args.args
-                    self.assertIn(args[0], [frame * 256 for frame in valid])
+                    self.assertEqual(args[0], frame*256)
             self.player.grounded = True
             self.player._animate(0.1, 0)
             self.assertEqual(self.player.state, "idle")
@@ -70,7 +71,7 @@ class CharacterAssetTests(unittest.TestCase):
     def test_frame_crops_sizes_and_foot_alignment_match_all_four_supplied_colors(self):
         for color in ('blue', 'green', 'yellow', 'gray'):
             self.player.color = None if color == 'gray' else color
-            for state, count, size in (('idle', 16, 79), ('run', 10, 88), ('jump', 4, 97)):
+            for state, count, size in (('idle', 16, 79), ('run', 10, 79), ('jump', 4, 79)):
                 self.player.state = state
                 with Image.open(IMAGE_ROOT / f'character/{state}/{state}_{color}.png') as sheet:
                     for frame in range(count):
