@@ -137,6 +137,7 @@ class BlueColorTests(unittest.TestCase):
                  x=1900, y=0, follow=lambda x, y, dt: None, view_position=lambda *offset: (1900, 0))), \
              patch.object(game, "configure_fullscreen"), patch.object(game, "clear_canvas"), \
              patch.object(self.player, "draw"), \
+             patch.object(self.player, "start_wake_up"), \
              patch.multiple(pico2d, open_canvas=lambda *a: None, close_canvas=lambda: None,
                             get_events=events, update_canvas=lambda: None, delay=lambda t: None):
             game.main()

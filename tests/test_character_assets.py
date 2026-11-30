@@ -70,7 +70,7 @@ class CharacterAssetTests(unittest.TestCase):
     def test_frame_crops_sizes_and_foot_alignment_match_all_four_supplied_colors(self):
         for color in ('blue', 'green', 'yellow', 'gray'):
             self.player.color = None if color == 'gray' else color
-            for state, count, size in (('idle', 16, 72), ('run', 10, 80), ('jump', 4, 88)):
+            for state, count, size in (('idle', 16, 79), ('run', 10, 88), ('jump', 4, 97)):
                 self.player.state = state
                 with Image.open(IMAGE_ROOT / f'character/{state}/{state}_{color}.png') as sheet:
                     for frame in range(count):
@@ -90,4 +90,4 @@ class CharacterAssetTests(unittest.TestCase):
     def test_illustrated_character_textures_use_smooth_sampling(self):
         with patch('code.player.load_smooth_image', return_value=Mock(w=2048, h=512)) as load:
             Player()
-        self.assertEqual(load.call_count, 12)
+        self.assertEqual(load.call_count, 13)

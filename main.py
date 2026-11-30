@@ -100,6 +100,8 @@ def main():
                             tutorial.pressed.clear()
                             tutorial.mouse_pos = None
                         continue
+                    if player.waking_up:
+                        continue
                     if tutorial:
                         tutorial.handle_event(event, player)
                         if tutorial.paused:
@@ -121,6 +123,7 @@ def main():
                     background = Background(level)
                     player = Player(level)
                     player.enter_level(level)
+                    player.start_wake_up()
                     camera = Camera(SCREEN_WIDTH, level.width,
                                     getattr(level, 'height', SCREEN_HEIGHT))
                     colors = ColorSystem()

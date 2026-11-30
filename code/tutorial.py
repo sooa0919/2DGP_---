@@ -53,8 +53,7 @@ class Tutorial:
 
     def head_keys(self, player, camera_x, camera_y):
         x = max(44, min(SCREEN_WIDTH - 44, player.x - camera_x))
-        size = player.RUN_DRAW_SIZE if player.state == 'run' else (
-            player.JUMP_DRAW_SIZE if player.state in ('jump', 'fall') else player.DRAW_SIZE)
+        size = player.draw_size
         y = min(SCREEN_HEIGHT - 72, player.bottom - camera_y + size + 22 + math.sin(self.time * 4) * 2)
         if not self.moved:
             self.key_icon(0, 0, x - 24, y)
@@ -65,7 +64,7 @@ class Tutorial:
             self.key_icon(0, 18, x, y)
 
     def draw(self, level, player, colors, camera_x, camera_y=0):
-        if not self.complete:
+        if not self.complete and not player.waking_up:
             self.head_keys(player, camera_x, camera_y)
         for index, (color, label, rgb) in enumerate((('blue', '1 파랑', (68, 170, 235)),
                                                      ('green', '2 초록', (75, 195, 110)),

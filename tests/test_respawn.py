@@ -26,6 +26,8 @@ class RespawnTests(unittest.TestCase):
         self.fade.update(dt, self.level, self.player, self.camera, self.colors, self.tutorial)
 
     def fall(self):
+        if self.player.waking_up:
+            self.player.update(2)
         self.player.x, self.player.y = 2000, -200
         self.player.color = 'yellow'
         self.player.keys.add(pico2d.SDLK_d)
@@ -100,16 +102,16 @@ class RespawnTests(unittest.TestCase):
             phases.append(self.fade.phase)
             if frame == 1:
                 return [SimpleNamespace(type=pico2d.SDL_MOUSEBUTTONDOWN)]
-            if frame == 2:
+            if frame == 35:
                 self.player.x, self.player.y = 2000, -200
-            if frame >= 40:
+            if frame >= 100:
                 return [SimpleNamespace(type=pico2d.SDL_QUIT)]
-            if self.fade.active:
+            if self.fade.active or self.player.waking_up:
                 return [SimpleNamespace(type=pico2d.SDL_KEYDOWN, key=pico2d.SDLK_d),
                         SimpleNamespace(type=pico2d.SDL_MOUSEBUTTONDOWN, button=1, x=164, y=536)]
             return []
 
-        times = iter(i*.05 for i in range(100))
+        times = iter(i*.05 for i in range(200))
         with patch.multiple(game, configure_fullscreen=Mock(), clear_canvas=Mock(),
                             MusicManager=Mock(), CollisionDebug=Mock(),
                             TitleScreen=Mock(return_value=Mock(handle_event=Mock(return_value='new'))),
@@ -122,6 +124,7 @@ class RespawnTests(unittest.TestCase):
                 patch.multiple(pico2d, open_canvas=Mock(), close_canvas=Mock(),
                                get_events=events, update_canvas=Mock(), delay=Mock()), \
                 patch.object(self.player, 'draw'), \
+                patch.object(self.player, 'start_wake_up', wraps=self.player.start_wake_up) as wake, \
                 patch.object(self.player, 'handle_event', wraps=self.player.handle_event) as movement, \
                 patch.object(self.colors, 'handle_event', wraps=self.colors.handle_event) as clicks:
             game.main()
@@ -132,3 +135,4 @@ class RespawnTests(unittest.TestCase):
         self.assertAlmostEqual(self.player.x, self.level.spawn[0])
         movement.assert_not_called()
         clicks.assert_not_called()
+        self.assertEqual(wake.call_count, 2)  # Initial start and the fall respawn.

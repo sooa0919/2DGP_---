@@ -1,4 +1,5 @@
 import pico2d
+import json
 from .display import load_smooth_image
 
 from .settings import GROUND_HEIGHT, IMAGE_ROOT, SCREEN_HEIGHT, WORLD_WIDTH
@@ -9,8 +10,9 @@ class Player:
     DRAW_SIZE = 72
     RUN_DRAW_SIZE = 80
     JUMP_DRAW_SIZE = 88
+    VISUAL_SCALE = 1.1
     SOURCE_SIZE = 256
-    SHEET_ROWS = {'idle': 2, 'run': 1, 'jump': 1, 'fall': 1}
+    SHEET_ROWS = {'idle': 2, 'run': 1, 'jump': 1, 'fall': 1, 'wake_up': 1}
     # Visible foot edges in the updated 256px source cells.
     IDLE_FOOT_ROWS = (246, 246, 246, 247, 246, 246, 246, 246,
                       246, 246, 246, 246, 246, 246, 246, 246)
@@ -49,6 +51,12 @@ class Player:
                 for state in ('idle', 'run', 'jump')}
             sheets['fall'] = sheets['jump']
             self.color_images[color] = sheets
+        wake_image = load_smooth_image(str(IMAGE_ROOT / 'character/wake_up.png'))
+        self.wake_info = json.loads((IMAGE_ROOT / 'character/wake_up.json').read_text(encoding='utf-8'))
+        for sheets in (self.gray_images, *self.color_images.values()):
+            sheets['wake_up'] = wake_image
+        self.waking_up = False
+        self.wake_time = 0.0
         self.has_blue = getattr(level, 'starting_blue', False)
         self.x = 200.0
         self.y = GROUND_HEIGHT + self.DRAW_SIZE / 2
@@ -63,6 +71,8 @@ class Player:
         self.respawn_pending = False
 
     def handle_event(self, event):
+        if self.waking_up:
+            return
         if event.type == pico2d.SDL_WINDOWEVENT:
             if event.event == pico2d.SDL_WINDOWEVENT_FOCUS_LOST:
                 self.keys.clear()
@@ -78,6 +88,17 @@ class Player:
             self.keys.discard(event.key)
 
     def update(self, dt):
+        if self.waking_up:
+            self.wake_time += max(0, dt)
+            remaining = self.wake_time
+            for frame, duration in enumerate(self.wake_info['durations']):
+                if remaining < duration - 1e-9:
+                    self.frame = float(frame)
+                    return
+                remaining -= duration
+            self.waking_up = False
+            self.state, self.frame = 'idle', 0.0
+            return
         if self.respawn_pending:
             return
         dx = int(pico2d.SDLK_d in self.keys) - int(pico2d.SDLK_a in self.keys)
@@ -107,6 +128,8 @@ class Player:
         self._animate(dt, dx)
 
     def enter_level(self, level):
+        self.waking_up = False
+        self.wake_time = 0.0
         self.level = level
         level.reset()
         self.has_blue = getattr(level, 'starting_blue', False)
@@ -119,6 +142,19 @@ class Player:
         self.ignored_platforms.clear()
         self.drop_serial = 0
         self.respawn_pending = False
+
+    def start_wake_up(self):
+        self.waking_up = True
+        self.wake_time = 0.0
+        self.state, self.frame = 'wake_up', 0.0
+        self.velocity_y = 0.0
+        self.keys.clear()
+
+    @property
+    def draw_size(self):
+        base = (self.RUN_DRAW_SIZE if self.state == 'run' else
+                self.JUMP_DRAW_SIZE if self.state in ('jump', 'fall') else self.DRAW_SIZE)
+        return round(base*self.VISUAL_SCALE)
 
     @property
     def drop_platforms(self):
@@ -290,11 +326,11 @@ class Player:
         columns = image.w // cell
         row, column = divmod(int(self.frame), columns)
         # Run and jump sprites face right; idle sprites face left.
-        flip = (self.facing > 0) if self.state == "idle" else (self.facing < 0)
-        draw_size = (self.RUN_DRAW_SIZE if self.state == "run" else
-                     self.JUMP_DRAW_SIZE if self.state in ("jump", "fall") else self.DRAW_SIZE)
+        flip = (self.facing > 0) if self.state in ('idle', 'wake_up') else (self.facing < 0)
+        draw_size = self.draw_size
         foot_rows = self.RUN_FOOT_ROWS if self.state == "run" else (
-            self.JUMP_FOOT_ROWS if self.state in ("jump", "fall") else self.IDLE_FOOT_ROWS)
+            self.JUMP_FOOT_ROWS if self.state in ("jump", "fall") else
+            (self.wake_info['foot_row'],)*5 if self.state == 'wake_up' else self.IDLE_FOOT_ROWS)
         foot_row = foot_rows[int(self.frame) % len(foot_rows)]
         draw_y = self.bottom + draw_size / 2 - (self.SOURCE_SIZE-foot_row) * draw_size / self.SOURCE_SIZE
         if opacity != 1:
