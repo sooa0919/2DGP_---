@@ -27,6 +27,14 @@ class StageArt:
                         for name in self.layout for suffix in ('', '_gray')}
         self.sprites['door_on'] = pico2d.load_image(str(folder / 'door_on.png'))
         self.layout['door_on'] = self.layout['door']
+        # Illustrated vines (tools/make_vines.py): a stem per vine, leaf pads, bud.
+        self.vine_art = json.loads((folder / 'vine_art.json').read_text(encoding='utf-8'))
+        count = len(getattr(level, 'vines', []))
+        self.vine_images = {suffix: {
+            'stems': [pico2d.load_image(str(folder / f'vine_stem_{i}{suffix}.png')) for i in range(count)],
+            'pad': pico2d.load_image(str(folder / f'vine_pad{suffix}.png')),
+            'bud': pico2d.load_image(str(folder / f'vine_bud{suffix}.png')),
+        } for suffix in ('', '_gray')}
 
     def sprite(self, name, camera_x, camera_y, gray=False, offset=0, trim_bottom=None, opacity=1.0, trim_top=None):
         left, bottom, right, top = self.layout[name]
@@ -94,7 +102,7 @@ class StageArt:
             self.draw_water(camera_x, camera_y)
         for i, leaf in enumerate(level.leaves):
             self.sprite(f'leaf_{i}', camera_x, camera_y, gray=not self.colored)
-        self.draw_temporary_vines(camera_x, camera_y)
+        self.draw_vines(camera_x, camera_y)
         for source in level.color_sources:
             if getattr(source, 'sprite_name', None) and source.sprite_name != 'source_ceiling':
                 self.sprite(source.sprite_name, camera_x, camera_y, gray=not source.active)
@@ -120,20 +128,44 @@ class StageArt:
         self.sprite('pool', camera_x, camera_y, gray=not pool.has_blue,
                     opacity=1.0)
 
-    def draw_temporary_vines(self, camera_x, camera_y):
-        for vine in self.level.vines:
-            if vine.stem_right < camera_x or vine.left > camera_x + SCREEN_WIDTH:
+    @staticmethod
+    def pop(t):
+        """Ease-out with a small overshoot, so leaves spring open."""
+        t = max(0.0, min(1.0, t))
+        c = 1.6
+        return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2
+
+    def draw_vines(self, camera_x, camera_y):
+        art = self.vine_art
+        pad_w, pad_h = art['pad']
+        bud_w, bud_h = art['bud']
+        for index, vine in enumerate(self.level.vines):
+            cx = (vine.left + vine.stem_right) / 2
+            if cx + 80 < camera_x or cx - 80 > camera_x + SCREEN_WIDTH:
                 continue
-            color = (75, 165, 95) if vine.active else (145, 145, 145)
-            x = (vine.left + vine.stem_right) / 2 - camera_x
-            bottom = max(0, vine.bottom - camera_y)
-            top = min(SCREEN_HEIGHT, vine.top - camera_y)
-            if top < bottom:
+            # Green while it holds color; withering (or dormant) vines are gray.
+            images = self.vine_images['' if vine.active or self.colored else '_gray']
+            x = cx - camera_x
+            if vine.growth <= 0:
+                images['bud'].draw(x, vine.bottom - 1 + bud_h / 2 - camera_y, bud_w, bud_h)
                 continue
-            pico2d.draw_rectangle(round(x - 3), round(bottom), round(x + 3), round(top),
-                                  *color, filled=True)
-            for leaf in vine.leaves():
-                if camera_y <= leaf.top <= camera_y + SCREEN_HEIGHT:
-                    pico2d.draw_rectangle(round(leaf.left - camera_x), round(leaf.bottom - camera_y),
-                                          round(leaf.right - camera_x), round(leaf.top - camera_y),
-                                          *color, filled=vine.active)
+            reach = vine.reach
+            stem = images['stems'][index]
+            shown = min(stem.h, round(art['below'] + reach - vine.bottom))
+            stem.clip_draw(0, 0, stem.w, shown, x,
+                           vine.bottom - art['below'] + shown / 2 - camera_y, stem.w, shown)
+            for k, leaf in enumerate(vine.leaves()):
+                scale = self.pop((reach - leaf.top + 8) / 40)
+                if scale <= 0:
+                    continue
+                w, h = pad_w * scale, pad_h * scale
+                # Scale around the joint where the leaves meet the stem.
+                joint_y = leaf.top - 14
+                y = joint_y + (art['pad_surface'] + 14 - pad_h / 2) * scale
+                images['pad'].composite_draw(0, 'h' if k % 2 else '', x, y - camera_y, w, h)
+            if vine.growth < 1:
+                # The curled tip leads the growth.
+                tip = images['bud']
+                tip.opacify(min(1.0, (1 - vine.growth) * 4))
+                tip.draw(x + 3, reach - 8 + bud_h / 2 - camera_y, bud_w, bud_h)
+                tip.opacify(1.0)

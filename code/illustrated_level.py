@@ -48,10 +48,10 @@ class IllustratedLevel(Level):
                             (1830, 143, 2030, 218), (2135, 143, 2330, 218),
                             (2395, 553, 2590, 633)))]
         self.thin_platforms = [p for leaf in self.leaves for p in leaf.platforms()]
-        # Temporary green climbing devices bridge the tall sections while
-        # retaining the original jump physics. Their art is deliberately simple.
-        self.vines = [Vine(550, 75, 630, 438, 0, '임시 덩굴 1'),
-                      Vine(2320, 73, 2410, 617, 0, '임시 덩굴 2')]
+        # Green climbing vines bridge the tall sections while retaining the
+        # original jump physics. They grow when given green, wither without.
+        self.vines = [Vine(550, 75, 630, 438, 0, '덩굴 1'),
+                      Vine(2320, 73, 2410, 617, 0, '덩굴 2')]
         self.droplets = []
         self.upper_lamp = StageDevice(3010, 598, 3120, 718, '윗가지 등불')
         self.door_switch = self.upper_lamp
@@ -81,7 +81,8 @@ class IllustratedLevel(Level):
         # that edge even though the illustration is cropped below the water.
         fall = self.water[0]
         result.append(Platform(fall.left, -32, fall.right, 0))
-        result += [leaf for vine in self.vines if vine.active for leaf in vine.leaves()]
+        # Leaves are solid only where the vine has actually grown.
+        result += [leaf for vine in self.vines for leaf in vine.grown_leaves()]
         for water in self.water:
             if water.solid:
                 result += water.frozen_platforms
@@ -145,6 +146,8 @@ class IllustratedLevel(Level):
     def update(self, dt, player):
         for source in self.color_sources:
             source.update(dt)
+        for vine in self.vines:
+            vine.update(dt)
         for water in self.water:
             if water.has_blue:
                 water.animation_time = (water.animation_time + dt) % WATERFALL_PERIOD

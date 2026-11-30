@@ -17,6 +17,12 @@ class Vine:
     required_color: str = 'green'
     cap_right: float | None = None
     min_leaf_top: float | None = None
+    # 0 = dormant sprout, 1 = fully grown. Grows toward 1 while green, and
+    # withers back (the growth played in reverse) once green is taken.
+    growth: float = 0.0
+
+    GROW_TIME = .9
+    LEAF_MARGIN = 12  # A leaf is solid once the stem has grown this far past it.
 
     @property
     def right(self):
@@ -29,6 +35,22 @@ class Vine:
     def reset(self):
         self.active = False
         self.animation_time = 0.0
+        self.growth = 0.0
+
+    def update(self, dt):
+        step = max(0.0, dt) / self.GROW_TIME
+        self.growth = min(1.0, self.growth + step) if self.active else max(0.0, self.growth - step)
+
+    @property
+    def reach(self):
+        """Current height of the stem top, with an eased growth curve."""
+        g = self.growth
+        eased = 1 - (1 - g) ** 2.2  # Shoots up quickly, then settles.
+        return self.bottom + (self.top - self.bottom) * eased
+
+    def grown_leaves(self):
+        return [leaf for leaf in self.leaves()
+                if leaf.top <= self.reach - self.LEAF_MARGIN or self.growth >= 1]
 
     def leaves(self):
         heights = list(range(int(self.bottom) + 80, int(self.top), 80)) + [int(self.top)]

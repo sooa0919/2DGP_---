@@ -246,13 +246,16 @@ class IllustratedStageTests(unittest.TestCase):
         self.assertGreater(self.player.x, 230)
         self.assertLess(self.player.x, 315)
 
-    def test_slightly_higher_jump_and_temporary_green_climbing_platforms(self):
+    def test_slightly_higher_jump_and_green_vine_climbing_platforms(self):
         self.assertEqual(self.level.jump_speed, 650)
         vine = self.level.vines[0]
         self.player.x, self.player.y = 570, 78 + self.player.FOOT_OFFSET
         self.player.color = 'green'
         self.assertTrue(self.colors.interact_at(580, 120, self.level, self.player))
         self.assertTrue(vine.active)
+        # The vine grows first; its leaves become solid as the stem passes them.
+        self.assertFalse(any(p in self.level.collision_platforms() for p in vine.leaves()))
+        self.level.update(vine.GROW_TIME, self.player)
         self.assertTrue(all(p in self.level.collision_platforms() for p in vine.leaves()))
         self.player.handle_event(type('Event', (), {
             'type': pico2d.SDL_KEYDOWN, 'key': pico2d.SDLK_SPACE})())
@@ -263,6 +266,42 @@ class IllustratedStageTests(unittest.TestCase):
         self.assertAlmostEqual(highest, 78 + 650**2/(2*self.player.GRAVITY), delta=1)
         self.assertTrue(self.player.grounded)
         self.assertAlmostEqual(self.player.bottom, vine.leaves()[0].top, delta=1)
+
+    def test_vine_grows_bottom_up_and_withers_in_reverse(self):
+        vine = self.level.vines[0]
+        leaves = vine.leaves()
+        vine.active = True
+        solid = []
+        for _ in range(9):
+            self.level.update(vine.GROW_TIME / 9, self.player)
+            solid.append(len(vine.grown_leaves()))
+        self.assertEqual(solid, sorted(solid))  # Lower leaves appear first.
+        self.assertEqual(solid[-1], len(leaves))
+        self.assertLess(solid[2], len(leaves))
+        vine.active = False
+        withered = []
+        for _ in range(9):
+            self.level.update(vine.GROW_TIME / 9, self.player)
+            withered.append(len(vine.grown_leaves()))
+        self.assertEqual(withered, sorted(withered, reverse=True))  # Top leaves go first.
+        self.assertEqual((vine.growth, withered[-1]), (0.0, 0))
+
+    def test_dormant_vine_is_a_small_bud_and_growing_vine_draws_stem_and_leaves(self):
+        with patch('pico2d.load_image', side_effect=lambda *_: Mock(w=120, h=400)):
+            art = StageArt(self.level)
+        gray, green = art.vine_images['_gray'], art.vine_images['']
+        art.draw_vines(0, 0)
+        gray['bud'].draw.assert_called_once()
+        gray['stems'][0].clip_draw.assert_not_called()
+        vine = self.level.vines[0]
+        vine.active = True
+        self.level.update(vine.GROW_TIME * .5, self.player)
+        art.draw_vines(0, 0)
+        shown_half = green['stems'][0].clip_draw.call_args.args[3]
+        self.level.update(vine.GROW_TIME, self.player)
+        art.draw_vines(0, 0)
+        self.assertGreater(green['stems'][0].clip_draw.call_args.args[3], shown_half)
+        self.assertEqual(green['pad'].composite_draw.call_count >= len(vine.leaves()), True)
 
     def test_elevator_destination_allows_exit_to_the_right_ledge(self):
         lift = self.level.elevator
