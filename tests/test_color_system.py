@@ -135,7 +135,7 @@ class BlueColorTests(unittest.TestCase):
              patch.object(game, "Background", return_value=Mock()), \
              patch.object(game, "Camera", return_value=SimpleNamespace(
                  x=1900, y=0, follow=lambda x, y, dt: None, view_position=lambda *offset: (1900, 0))), \
-             patch.object(game, "configure_fullscreen"), patch.object(game, "clear_canvas"), \
+             patch.object(game, "configure_fullscreen"), patch.object(game, "clear_canvas"), patch.object(game, "GameCursor", return_value=Mock(position=None)), \
              patch.object(self.player, "draw"), \
              patch.object(self.player, "start_wake_up"), \
              patch.multiple(pico2d, open_canvas=lambda *a: None, close_canvas=lambda: None,

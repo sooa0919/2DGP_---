@@ -13,7 +13,7 @@ from code.camera import Camera
 
 class TutorialTests(unittest.TestCase):
     def setUp(self):
-        with patch('pico2d.load_image', return_value=Mock(w=512, h=128)), \
+        with patch('pico2d.load_image', side_effect=lambda *_: Mock(w=512, h=128)), \
              patch('pico2d.load_font', return_value=Mock()):
             self.ui = Tutorial()
             self.level = TutorialLevel()
@@ -134,50 +134,57 @@ class TutorialTests(unittest.TestCase):
         self.assertEqual(self.player.ignored_platforms, [])
         self.assertEqual(self.player.drop_serial, 0)
 
+    def drawn_keys(self):
+        return [(name, frame) for name, frames in self.ui.keys.items()
+                for frame, image in enumerate(frames) for _ in image.draw.call_args_list]
+
+    def reset_keys(self):
+        for frames in self.ui.keys.values():
+            for image in frames:
+                image.draw.reset_mock()
+
     def test_interaction_hover_uses_animated_left_mouse_image_without_text(self):
-        self.ui.mouse = Mock(h=160)
+        self.ui.mouse = [Mock(), Mock()]
         self.ui.mouse_pos = (240, 180)
-        with patch.object(self.colors, 'target_at', return_value=object()) as target, \
-                patch('pico2d.draw_rectangle'):
+        with patch.object(self.colors, 'target_at', return_value=object()) as target,                 patch('pico2d.draw_rectangle'):
             self.ui.draw(self.level, self.player, self.colors, 100, 60)
-            first = self.ui.mouse.clip_draw.call_args.args
             self.ui.time = .4
             self.ui.draw(self.level, self.player, self.colors, 100, 60)
         target.assert_called_with(340, 240, self.level, self.player)
-        self.assertEqual(first, (0, self.ui.mouse.h-64, 16, 16, 270, 210, 40, 40))
-        self.assertEqual(self.ui.mouse.clip_draw.call_args.args[0], 16)
+        # Resting, then pressed, beside the cursor.
+        self.assertEqual(self.ui.mouse[0].draw.call_args.args, (274, 210, 30, 40))
+        self.ui.mouse[1].draw.assert_called_once()
         self.assertFalse(any('부여/회수' in call.args[2] for call in self.ui.small.draw.call_args_list))
-        self.ui.mouse.clip_draw.reset_mock()
+        self.ui.mouse[0].draw.reset_mock()
         with patch.object(self.colors, 'target_at', return_value=None), patch('pico2d.draw_rectangle'):
             self.ui.draw(self.level, self.player, self.colors, 0)
-        self.ui.mouse.clip_draw.assert_not_called()
+        self.ui.mouse[0].draw.assert_not_called()
 
     def test_head_key_icons_follow_camera_then_change_from_move_to_jump(self):
         self.player.x, self.player.y = 400, 500
         with patch('pico2d.draw_rectangle'):
             self.ui.draw(self.level, self.player, self.colors, 200, 100)
-        calls = self.ui.keyboard.clip_draw.call_args_list
-        self.assertEqual(len(calls), 2)
-        self.assertEqual((calls[0].args[4] + calls[1].args[4]) / 2, 200)
-        self.assertGreater(calls[0].args[5], self.player.top - 100)
+        self.assertEqual(self.drawn_keys(), [('a', 0), ('d', 0)])
+        a, d = self.ui.keys['a'][0].draw.call_args.args, self.ui.keys['d'][0].draw.call_args.args
+        self.assertEqual((a[0] + d[0]) / 2, 200)
+        self.assertGreater(a[1], self.player.top - 100)
         self.ui.update(0, self.level, self.player, self.colors)
-        self.ui.keyboard.clip_draw.reset_mock()
+        self.reset_keys()
         with patch('pico2d.draw_rectangle'):
             self.ui.draw(self.level, self.player, self.colors, 200, 100)
-        self.ui.keyboard.clip_draw.assert_called_once()
-        self.assertEqual(self.ui.keyboard.clip_draw.call_args.args[0], 8 * 16)
+        self.assertEqual(self.drawn_keys(), [('space', 0)])
+        self.assertEqual(self.ui.keys['space'][0].draw.call_args.args[2:], (72, 40))
 
     def test_s_key_appears_only_on_thin_platform_and_finishes_on_successful_drop(self):
         self.platform_room()
         self.ui.moved = self.ui.jumped = True
         with patch('pico2d.draw_rectangle'):
             self.ui.draw(self.level, self.player, self.colors, 0)
-        self.ui.keyboard.clip_draw.assert_called_once()
-        self.assertEqual(self.ui.keyboard.clip_draw.call_args.args[1], self.ui.keyboard.h - 19 * 16)
+        self.assertEqual(self.drawn_keys(), [('s', 0)])
         self.key(pico2d.SDLK_s)
         self.ui.update(.01, self.level, self.player, self.colors)
         self.assertTrue(self.ui.fell)
-        self.ui.keyboard.clip_draw.reset_mock()
+        self.reset_keys()
         with patch('pico2d.draw_rectangle'):
             self.ui.draw(self.level, self.player, self.colors, 0)
-        self.ui.keyboard.clip_draw.assert_not_called()
+        self.assertEqual(self.drawn_keys(), [])

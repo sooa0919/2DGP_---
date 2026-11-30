@@ -1,17 +1,18 @@
 """Compact controls, color selection and guidance for the new puzzle route."""
 import math
 import pico2d
-from .display import load_pixel_image
+from .display import load_smooth_image
 
 from .settings import FONT_PATH, IMAGE_ROOT, SCREEN_WIDTH, SCREEN_HEIGHT
 
 
 class Tutorial:
     def __init__(self):
-        self.keyboard = load_pixel_image(str(
-            IMAGE_ROOT / 'ui/Controllers and Keyboard/Controllers and Keyboard/kb_light_all.png'))
-        self.mouse = load_pixel_image(str(
-            IMAGE_ROOT / 'ui/Controllers and Keyboard/Controllers and Keyboard/mouse.png'))
+        # Illustrated keycaps and mouse (tools/make_ui_icons.py); frame 1 is pressed.
+        folder = IMAGE_ROOT / 'ui/illustrated'
+        self.keys = {name: [load_smooth_image(str(folder / f'key_{name}_{frame}.png')) for frame in (0, 1)]
+                     for name in ('a', 'd', 's', 'space')}
+        self.mouse = [load_smooth_image(str(folder / f'mouse_{frame}.png')) for frame in (0, 1)]
         self.small = pico2d.load_font(str(FONT_PATH), 15)
         self.reset()
 
@@ -46,22 +47,24 @@ class Tutorial:
             self.fell = True
         self.complete = level.complete
 
-    def key_icon(self, col, row, x, y, width=40):
+    KEY_WIDTHS = {'space': 72}
+
+    def key_icon(self, name, x, y):
+        # Alternate resting and pressed caps; the pressed art already sinks.
         down = int(self.time * 3) % 2
-        self.keyboard.clip_draw((col + down) * 16, self.keyboard.h - (row + 1) * 16,
-                                16, 16, round(x), round(y - down * 3), width, 40)
+        self.keys[name][down].draw(round(x), round(y), self.KEY_WIDTHS.get(name, 40), 40)
 
     def head_keys(self, player, camera_x, camera_y):
         x = max(44, min(SCREEN_WIDTH - 44, player.x - camera_x))
         size = player.draw_size
         y = min(SCREEN_HEIGHT - 72, player.bottom - camera_y + size + 22 + math.sin(self.time * 4) * 2)
         if not self.moved:
-            self.key_icon(0, 0, x - 24, y)
-            self.key_icon(0, 3, x + 24, y)
+            self.key_icon('a', x - 24, y)
+            self.key_icon('d', x + 24, y)
         elif not self.jumped:
-            self.key_icon(8, 8, x, y, 64)
+            self.key_icon('space', x, y)
         elif not self.fell and player.drop_platforms:
-            self.key_icon(0, 18, x, y)
+            self.key_icon('s', x, y)
 
     def draw(self, level, player, colors, camera_x, camera_y=0):
         if not self.complete and not player.waking_up:
@@ -82,6 +85,5 @@ class Tutorial:
             target = colors.target_at(x + camera_x, y + camera_y, level, player)
             if target:
                 frame = int(self.time * 3) % 2
-                self.mouse.clip_draw(frame * 16, self.mouse.h - 4 * 16, 16, 16,
-                                     min(x + 30, SCREEN_WIDTH - 24),
-                                     min(y + 30, SCREEN_HEIGHT - 72), 40, 40)
+                self.mouse[frame].draw(min(x + 34, SCREEN_WIDTH - 24),
+                                       min(y + 30, SCREEN_HEIGHT - 72), 30, 40)

@@ -18,6 +18,7 @@ from code.loading import LoadingScreen
 from code.settings_menu import SettingsMenu
 from code.audio import MusicManager
 from code.respawn import RespawnFade
+from code.cursor import GameCursor
 
 
 def scene_position(camera, level):
@@ -49,6 +50,8 @@ def main():
     music = None
     try:
         configure_fullscreen()
+        cursor = GameCursor()
+        cursor.hide_system_cursor()
         music = MusicManager()
         music.play('title')
         title = TitleScreen(on_click=music.play_click)
@@ -64,7 +67,9 @@ def main():
             now = perf_counter()
             dt = min(now - previous, 0.05)
             previous = now
+            cursor.update(dt)
             for event in pico2d.get_events():
+                cursor.handle_event(event)
                 collision_debug.handle_event(event, enabled=(
                     title is None and loading is None and not settings_open and not respawn.active))
                 if background is not None:
@@ -163,6 +168,7 @@ def main():
                     if loading.phase == 'out':
                         title.draw()
                     loading.draw()
+                    cursor.draw()
                     pico2d.update_canvas()
                     pico2d.delay(0.001)
                     continue
@@ -171,6 +177,8 @@ def main():
                 title.draw()
                 if settings_open:
                     settings_ui.draw()
+                cursor.hover, cursor.tint = False, None
+                cursor.draw()
                 pico2d.update_canvas()
                 pico2d.delay(0.001)
                 continue
@@ -203,9 +211,17 @@ def main():
                 if loading.done:
                     loading = None
             respawn.draw()
+            # The cursor lights up over anything that can take or give color.
+            playing = (loading is None and not settings_open and not respawn.active
+                       and not player.waking_up and (not tutorial or not tutorial.paused))
+            cursor.tint = player.color
+            cursor.hover = bool(playing and cursor.position and colors.target_at(
+                cursor.position[0] + view_x, cursor.position[1] + view_y, level, player))
+            cursor.draw()
             pico2d.update_canvas()
             pico2d.delay(0.001)
     finally:
+        GameCursor.hide_system_cursor(False)
         if music is not None:
             music.close()
         pico2d.close_canvas()

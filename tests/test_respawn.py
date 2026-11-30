@@ -112,7 +112,7 @@ class RespawnTests(unittest.TestCase):
             return []
 
         times = iter(i*.05 for i in range(200))
-        with patch.multiple(game, configure_fullscreen=Mock(), clear_canvas=Mock(),
+        with patch.multiple(game, configure_fullscreen=Mock(), clear_canvas=Mock(), GameCursor=Mock(return_value=Mock(position=None)),
                             MusicManager=Mock(), CollisionDebug=Mock(),
                             TitleScreen=Mock(return_value=Mock(handle_event=Mock(return_value='new'))),
                             LoadingScreen=Mock(return_value=Mock(needs_level=True, phase='done', done=True)),
