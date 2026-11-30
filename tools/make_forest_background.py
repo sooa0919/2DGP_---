@@ -191,8 +191,9 @@ def gradient(top, bottom, stops=None):
 
 # ---------------------------------------------------------------- layers
 def sky():
-    image = gradient(None, None, [(0, rgb('#a8c8de')), (.45, rgb('#cfe2ec')),
-                                  (.75, rgb('#e2eef1')), (1, rgb('#c9dee4'))])
+    # Clear blue overhead, paling into a bright haze near the forest floor.
+    image = gradient(None, None, [(0, rgb('#5f9fd8')), (.4, rgb('#8fc0e8')),
+                                  (.72, rgb('#c4e0f3')), (1, rgb('#b2d4ea'))])
     rng = random.Random(1)
     mist = canvas('L')
     draw = ImageDraw.Draw(mist)
@@ -201,12 +202,13 @@ def sky():
         rx, ry = rng.uniform(160, 340), rng.uniform(26, 60)
         for wx in wrapped(x):
             draw.ellipse(((wx - rx) * SS, (y - ry) * SS, (wx + rx) * SS, (y + ry) * SS), fill=150)
-    fill(image, rgb('#f3f8f8'), mist.filter(ImageFilter.GaussianBlur(40 * SS)))
+    fill(image, rgb('#eef6fb'), mist.filter(ImageFilter.GaussianBlur(40 * SS)), 200)
     return image
 
 
 def tree_row(seed, palette, count, trunk_width, canopy_y, canopy_size, ground_y,
-             ink_width=1, detail=1.0, hatching=0, vines=0, blur=0):
+             ink_width=1, detail=1.0, hatching=0, vines=0, blur=0, leaf_palette=None):
+    leaf_palette = leaf_palette or palette
     rng = random.Random(seed)
     image = canvas()
     spacing = WIDTH / count
@@ -245,14 +247,14 @@ def tree_row(seed, palette, count, trunk_width, canopy_y, canopy_size, ground_y,
             hatch(trunk_layer, trunk_mask, palette, rng, hatching, length=16)
         image.alpha_composite(trunk_layer)
         leaf_layer = canvas()
-        shade_element(leaf_layer, foliage, palette, detail=detail, ink_width=ink_width)
+        shade_element(leaf_layer, foliage, leaf_palette, detail=detail, ink_width=ink_width)
         image.alpha_composite(leaf_layer)
         for _ in range(vines):
             vx = x + lean + rng.uniform(-rx * .6, rx * .6)
             vy = top + ry * rng.uniform(.3, .6)
-            draw_vine(image, vx, vy, rng.uniform(60, 180), palette, rng, ink_width)
+            draw_vine(image, vx, vy, rng.uniform(60, 180), leaf_palette, rng, ink_width)
     ground_layer = canvas()
-    shade_element(ground_layer, ground, palette, light_dir=(0, -1), detail=detail, ink_width=ink_width)
+    shade_element(ground_layer, ground, leaf_palette, light_dir=(0, -1), detail=detail, ink_width=ink_width)
     image.alpha_composite(ground_layer)
     if blur:
         image = image.filter(ImageFilter.GaussianBlur(blur * SS))
@@ -286,7 +288,11 @@ def draw_vine(image, x, y, length, palette, rng, ink_width):
 
 
 def foreground():
-    palette = Palette('#3a586e', '#527489', '#2c475b', '#16232d', 220)
+    # The nearest trees keep their own colors (bark and leaves), only a little
+    # deeper than the stage so the playable terrain still reads in front.
+    bark = Palette('#6a5241', '#86684f', '#523f33', '#1c1713', 220)
+    leaves = Palette('#4d6e45', '#688c55', '#3b5638', '#151d13', 220)
+    palette = bark
     rng = random.Random(55)
     image = canvas()
     # Big trunks behind the hanging canopy.
@@ -313,11 +319,11 @@ def foreground():
                                   rng.uniform(100, 150), rng.uniform(60, 90), rng)
     draw_circles(draw, circles)
     layer = canvas()
-    shade_element(layer, canopy, palette, light_dir=(-.5, 1), ink_width=2)
+    shade_element(layer, canopy, leaves, light_dir=(-.5, 1), ink_width=2)
     image.alpha_composite(layer)
     for _ in range(14):
         draw_vine(image, rng.uniform(0, WIDTH), rng.uniform(90, 150), rng.uniform(90, 260),
-                  palette, rng, 2)
+                  leaves, rng, 2)
     # Ground with grass tufts along its top.
     ground = canvas('L')
     gdraw = ImageDraw.Draw(ground)
@@ -335,7 +341,7 @@ def foreground():
                      (bx + 2.2, base + 6)]
             draw_polygon(gdraw, blade)
     layer = canvas()
-    shade_element(layer, ground, palette, light_dir=(0, -1), ink_width=2)
+    shade_element(layer, ground, leaves, light_dir=(0, -1), ink_width=2)
     image.alpha_composite(layer)
     return image
 
@@ -343,13 +349,15 @@ def foreground():
 def layers():
     return [
         sky(),
-        tree_row(2, Palette('#a3c2d4', '#bad3e1', '#93b4c8', '#000000', 0),
+        tree_row(2, Palette('#98bedb', '#b2d0e6', '#88afcd', '#000000', 0),
                  count=16, trunk_width=12, canopy_y=330, canopy_size=(70, 70), ground_y=760, blur=1.4),
-        tree_row(3, Palette('#86a8bf', '#a2c0d2', '#7598b0', '#4d6b80', 60),
+        tree_row(3, Palette('#7ba3c3', '#98bcd7', '#6b93b4', '#476884', 60),
                  count=11, trunk_width=20, canopy_y=260, canopy_size=(95, 90), ground_y=800, blur=.6),
-        tree_row(4, Palette('#62859f', '#7fa1b8', '#527690', '#2a4152', 140),
+        # Nearer row: bark and leaves begin to show through the blue haze.
+        tree_row(4, Palette('#6c7d8c', '#879aa8', '#5b6b7a', '#2b3440', 140),
                  count=7, trunk_width=34, canopy_y=190, canopy_size=(125, 110), ground_y=850,
-                 hatching=10, vines=1),
+                 hatching=10, vines=1,
+                 leaf_palette=Palette('#5b8489', '#76a0a1', '#4b7179', '#26393d', 140)),
         foreground(),
     ]
 
