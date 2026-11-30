@@ -56,9 +56,11 @@ class GrassField:
             tuft['angle'] += tuft['speed'] * dt
             tuft['angle'] = max(-1.2, min(1.2, tuft['angle']))
 
-    def draw(self, camera_x, camera_y=0, colored=False):
+    def draw(self, camera_x, camera_y=0, colored=False, near=None):
         images = self.images if colored else self.gray_images
         for tuft in self.tufts:
+            if near is not None and not (abs(tuft['x'] - near[0]) < 48 and abs(tuft['y'] - near[1]) < 48):
+                continue
             if not (camera_x - 40 < tuft['x'] < camera_x + SCREEN_WIDTH + 40
                     and camera_y - 40 < tuft['y'] < camera_y + SCREEN_HEIGHT + 40):
                 continue

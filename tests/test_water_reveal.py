@@ -23,7 +23,9 @@ class WaterRevealTests(unittest.TestCase):
             player.draw.reset_mock()
             player.in_water = False
             bg.draw_overlay(250, player, 100)
-            player.draw.assert_not_called()
+            # Out of the water the character is drawn again above the forest
+            # shade, at full opacity, so it stays bright and readable.
+            player.draw.assert_called_once_with(250, 100)
 
     def test_only_the_actual_character_silhouette_changes_water_pixels(self):
         original_canvas = renderer.canvas

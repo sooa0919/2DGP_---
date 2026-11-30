@@ -69,9 +69,8 @@ class ForestBlockout:
             self.lighting.draw_player_glow(player, camera_x, camera_y, self.time)
 
     def draw_overlay(self, camera_x, player, camera_y=0):
-        # Grass and dust sit around the feet, in front of the character.
+        # Grass sits around the feet, in front of the character.
         self.grass.draw(camera_x, camera_y, colored=self.colored)
-        self.dust.draw(camera_x, camera_y, colored=self.colored)
         self.stage.draw_water(camera_x, camera_y)
         # Water keeps its full source color. Revealing only the character's
         # own alpha silhouette avoids making the rest of the water see-through.
@@ -80,6 +79,12 @@ class ForestBlockout:
         self.door_effect.draw(self.level.door_effect, camera_x, camera_y)
         self.lighting.draw(self.level, camera_x, camera_y, self.time,
                            colored=self.colored)
+        if player is not None and not player.in_water:
+            # Keep the character out from under the forest shade so it stays
+            # bright, with the grass right at its feet still in front.
+            player.draw(camera_x, camera_y)
+            self.grass.draw(camera_x, camera_y, colored=self.colored, near=(player.x, player.bottom))
+        self.dust.draw(camera_x, camera_y, colored=self.colored)
         self.leaves.draw_foreground(camera_x, camera_y, self.time)
         # Color always glows on top, untouched by the forest shade.
         self.color_effects.draw(camera_x, camera_y)

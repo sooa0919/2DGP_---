@@ -91,4 +91,5 @@ class CharacterAssetTests(unittest.TestCase):
     def test_illustrated_character_textures_use_smooth_sampling(self):
         with patch('code.player.load_smooth_image', return_value=Mock(w=2048, h=512)) as load:
             Player()
-        self.assertEqual(load.call_count, 13)
+        # Gray and three colors for three states, wake-up, and four outline sheets.
+        self.assertEqual(load.call_count, 17)
