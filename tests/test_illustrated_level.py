@@ -79,7 +79,8 @@ class IllustratedStageTests(unittest.TestCase):
         self.assertFalse(fall.contains_point(200, 300))
         self.assertTrue(fall.contains_point(410, 300))
         self.assertTrue(fall.contains_point(400, 740))  # Cap over the cliff.
-        self.assertTrue(fall.contains_point(420, 30))   # Foaming basin.
+        self.assertTrue(fall.contains_point(420, 20))   # Level basin in the groove.
+        self.assertFalse(fall.contains_point(500, 40))  # Nothing above its surface.
         self.assertFalse(fall.contains_point(500, 300))
         self.player.x, self.player.y = 210, 300
         fall.has_blue = True

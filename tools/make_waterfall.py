@@ -29,16 +29,22 @@ FOAM = (247, 252, 255)
 # Outline of the whole body of water, clockwise from the cap on the ledge.
 CAP_TOP = [(304, 727), (313, 737), (333, 745), (360, 750), (396, 750),
            (429, 744), (452, 731), (465, 712), (467, 692)]
-RIGHT_EDGE = [(464, 660), (463, 420), (463, 160), (464, 74)]
-POOL = [(478, 60), (500, 53), (518, 45), (528, 33), (525, 18), (510, 8),
-        (480, 3), (440, 1), (380, 1), (345, 4), (322, 14), (310, 30),
-        (307, 46), (316, 57), (334, 62), (352, 66)]
-LEFT_EDGE = [(357, 120), (357, 420), (357, 650), (358, 716)]
+# The basin fills the groove in the tile with a level surface. Below that
+# surface it follows the groove's measured walls and floor exactly, so the
+# tile's own inked rim stays visible around the water.
+POOL_LEVEL = 30
+RIGHT_EDGE = [(464, 660), (463, 420), (463, 160), (463, 90), (463, POOL_LEVEL)]
+POOL = [(522.5, POOL_LEVEL), (520, 23), (516, 15), (512, 11), (508, 10),
+        (504, 8), (500, 6), (496, 5), (480, 4), (452, 3), (420, 4), (380, 3),
+        (356, 2), (352, 4), (348, 6), (344, 7), (340, 9), (336, 14),
+        (332, 19), (328, 22), (325.5, POOL_LEVEL)]
+LEFT_EDGE = [(357, POOL_LEVEL), (357, 90), (357, 420), (357, 650), (358, 716)]
 CAP_BOTTOM = [(345, 718), (325, 721), (306, 724)]
-OUTLINE = CAP_TOP + RIGHT_EDGE + POOL + LEFT_EDGE + CAP_BOTTOM
+# Smooth the cap and column; keep the basin's measured points as they are.
+UPPER = LEFT_EDGE + CAP_BOTTOM + CAP_TOP + RIGHT_EDGE
 
 COLUMN_LEFT, COLUMN_RIGHT = 357, 464
-COLUMN_TOP, COLUMN_BOTTOM = 712, 60
+COLUMN_TOP, COLUMN_BOTTOM = 712, POOL_LEVEL
 STRAND_PERIOD = 192  # Vertical repeat of the falling strands.
 
 
@@ -166,20 +172,19 @@ def draw_cap(frame):
 def draw_pool(frame):
     layer = Image.new('RGBA', size(), (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer)
-    # Deeper water toward the bed.
-    for i, color in enumerate((MID, DEEP)):
-        y = 30 - i * 14
-        draw.rectangle((*to_px(BOUNDS[0], y), *to_px(BOUNDS[2], 0)), fill=color + (110,))
-    # Ripples spread outward from the foot of the fall.
-    for i in range(3):
-        t = (frame / FRAMES + i / 3) % 1
-        rx, ry = 58 + t * 70, 7 + t * 7
-        cx, cy = 410, 36 - t * 6
-        alpha = round(220 * (1 - t))
-        for side in (-1, 1):
-            arc = [(cx + side * rx * math.cos(a), cy - ry * math.sin(a))
-                   for a in (k / 10 * math.pi / 2.4 for k in range(11))]
-            draw.line(px_polygon(arc), fill=LIGHT + (alpha,), width=2 * SS)
+    # Deeper water toward the groove's floor.
+    for depth, color in ((10, MID), (20, DEEP)):
+        draw.rectangle((*to_px(BOUNDS[0], POOL_LEVEL - depth), *to_px(BOUNDS[2], 0)),
+                       fill=color + (100,))
+    # Flat ripple lines slide outward from the foot of the column.
+    for side, edge in ((-1, COLUMN_LEFT), (1, COLUMN_RIGHT)):
+        for i in range(3):
+            t = (frame / FRAMES + i / 3) % 1
+            for row, (y, length) in enumerate(((POOL_LEVEL - 5, 14), (POOL_LEVEL - 12, 10))):
+                x = edge + side * (4 + (t + row * .15) % 1 * 58)
+                alpha = round(230 * (1 - (t + row * .15) % 1))
+                draw.line((*to_px(x, y), *to_px(x + side * length, y)),
+                          fill=LIGHT + (alpha,), width=2 * SS)
     return layer
 
 
@@ -188,15 +193,16 @@ def foam_mask(frame):
     mask = Image.new('L', size(), 0)
     draw = ImageDraw.Draw(mask)
     rng = random.Random(7)
-    puffs = [(330, 54, 11), (346, 63, 13), (364, 70, 15), (384, 74, 14), (404, 72, 15),
-             (424, 74, 14), (444, 70, 15), (462, 64, 13), (480, 56, 11), (497, 50, 8),
-             (318, 48, 7), (392, 60, 13), (436, 60, 13)]
-    for x, y, r in puffs:
+    # Low, wide puffs resting on the level surface around the column's foot.
+    puffs = [(348, 33, 9, 5), (364, 36, 12, 8), (382, 39, 13, 9), (402, 40, 14, 9),
+             (422, 40, 13, 9), (442, 39, 13, 9), (460, 36, 12, 8), (476, 33, 9, 5),
+             (392, 33, 11, 6), (432, 33, 11, 6)]
+    for x, y, rx, ry in puffs:
         phase = rng.random()
-        wave = math.sin(2 * math.pi * (frame / FRAMES + phase))
-        r *= 1 + .17 * wave
-        y += 3 * math.sin(2 * math.pi * (frame / FRAMES + phase + .25))
-        draw.ellipse((*to_px(x - r, y + r), *to_px(x + r, y - r)), fill=255)
+        wave = 1 + .15 * math.sin(2 * math.pi * (frame / FRAMES + phase))
+        rx, ry = rx * wave, ry * wave
+        y += 1.5 * math.sin(2 * math.pi * (frame / FRAMES + phase + .25))
+        draw.ellipse((*to_px(x - rx, y + ry), *to_px(x + rx, y - ry)), fill=255)
     return mask
 
 
@@ -211,8 +217,8 @@ def draw_droplets(frame):
         vx, vy = side * rng.uniform(35, 75), rng.uniform(70, 110)
         phase, radius = rng.random(), rng.uniform(1.6, 3)
         t = ((frame / FRAMES + phase) % 1) * .75
-        x, y = x0 + vx * t, 70 + vy * t - 260 * t * t
-        if y < 40:
+        x, y = x0 + vx * t, 44 + vy * t - 260 * t * t
+        if y < POOL_LEVEL + 4:
             continue
         box = (*to_px(x - radius - .8, y + radius + .8), *to_px(x + radius + .8, y - radius - .8))
         draw.ellipse(box, fill=INK + (200,))
@@ -227,7 +233,7 @@ def draw_mist(frame):
     for i in range(6):
         phase = (frame / FRAMES + i / 6) % 1
         x = 360 + rng.uniform(0, 100)
-        y = 82 + phase * 46
+        y = 52 + phase * 46
         r = 9 + phase * 10
         alpha = round(45 * math.sin(math.pi * phase))
         draw.ellipse((*to_px(x - r, y + r), *to_px(x + r, y - r)), fill=FOAM + (alpha,))
@@ -241,7 +247,8 @@ def size():
 
 def body_mask():
     mask = Image.new('L', size(), 0)
-    ImageDraw.Draw(mask).polygon(px_polygon(smooth(OUTLINE, samples=6)), fill=255)
+    outline = smooth(UPPER, closed=False, samples=6) + POOL
+    ImageDraw.Draw(mask).polygon(px_polygon(outline), fill=255)
     return mask
 
 
@@ -254,7 +261,10 @@ def render(frame):
         details.alpha_composite(layer)
     details.putalpha(ImageChops.multiply(details.getchannel('A'), body))
     image.alpha_composite(details)
-    paste_color(image, INK, ink_ring(body, SS))
+    # Ink the surface and column only; the groove below already has its rim.
+    ring = ink_ring(body, SS)
+    ImageDraw.Draw(ring).rectangle((0, to_px(0, POOL_LEVEL - 1)[1], ring.width, ring.height), fill=0)
+    paste_color(image, INK, ring)
     image.alpha_composite(draw_mist(frame))
     foam = foam_mask(frame)
     paste_color(image, INK, ink_ring(foam, SS))
