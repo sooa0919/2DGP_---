@@ -16,7 +16,7 @@ OUT = SOURCE / 'vivid'
 
 BLACK_POINT = 14  # Values at or below become pure dark.
 WHITE_POINT = 228  # Values at or above become pure white.
-SATURATION = 1.55
+SATURATION = 1.35
 CONTRAST = .18  # Strength of the gentle S-curve after the levels stretch.
 
 
