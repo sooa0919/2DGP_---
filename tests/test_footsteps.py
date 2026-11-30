@@ -24,12 +24,12 @@ class FootstepTests(unittest.TestCase):
         for _ in range(round(duration * 60)):
             self.player.update(1 / 60)
 
-    def test_walking_plays_two_steps_per_run_cycle(self):
+    def test_walking_plays_four_quick_steps_per_run_cycle(self):
         self.player.keys.add(pico2d.SDLK_d)
         # Flat ground before the frozen waterfall: ten frames at 10 fps with
-        # contacts on frames 4 and 9 give a step at .4s and another at .9s.
+        # four step points give a step every quarter second.
         self.tick(1.1)
-        self.assertEqual(len(self.steps), 2)
+        self.assertEqual(len(self.steps), 4)
         self.assertEqual(self.steps, sorted(self.steps))
 
     def test_standing_still_and_pushing_a_wall_are_silent(self):
@@ -46,6 +46,26 @@ class FootstepTests(unittest.TestCase):
         self.tick(1.2)
         self.assertTrue(self.player.grounded)
         self.assertEqual(len(self.steps), 1)
+
+    def test_jump_plays_once_when_leaving_the_ground(self):
+        jumps = []
+        self.player.on_jump = lambda: jumps.append(self.player.velocity_y)
+        press = Mock(type=pico2d.SDL_KEYDOWN, key=pico2d.SDLK_SPACE)
+        self.player.handle_event(press)
+        self.player.handle_event(press)  # Held key does not repeat the jump.
+        self.assertEqual(len(jumps), 1)
+        self.assertGreater(jumps[0], 0)
+        self.player.handle_event(Mock(type=pico2d.SDL_KEYUP, key=pico2d.SDLK_SPACE))
+        self.player.handle_event(press)  # Mid-air: no second jump or sound.
+        self.assertEqual(len(jumps), 1)
+
+    def test_jump_sound_layers_push_off_and_whoosh(self):
+        sounds = [Mock() for _ in range(5)]
+        with patch('pico2d.load_wav', side_effect=sounds):
+            music = MusicManager()
+            music.play_jump()
+        self.assertTrue(any(s.play.called for s in sounds[:4]))
+        sounds[4].play.assert_called_once()
 
     def test_music_manager_rotates_footstep_takes_at_effect_volume(self):
         sounds = [Mock() for _ in range(4)]

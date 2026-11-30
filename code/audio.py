@@ -11,6 +11,9 @@ class MusicManager:
     FOOTSTEP_PATHS = [ROOT / f'sound/sound/ui_sound/400 Sounds Pack/Footsteps/digital/'
                       f'digital_footstep_grass_{i}.wav' for i in range(1, 5)]
     FOOTSTEP_GAIN = .45
+    # A soft rush of air as the cape lifts, over a push-off from the grass.
+    JUMP_PATH = ROOT / 'sound/sound/ui_sound/400 Sounds Pack/Other/whoosh_1.wav'
+    JUMP_GAIN = .3
     TRACKS = {
         'title': ROOT / 'sound/sound/title_bgm/placidplace-fantasy-lucid-forestpart-two-49992.mp3',
         'tutorial': ROOT / 'sound/sound/bgm/stage_1.mp3',
@@ -25,6 +28,8 @@ class MusicManager:
         self.click_loaded = False
         self.footsteps = None
         self.last_footstep = -1
+        self.jump_sound = None
+        self.jump_loaded = False
 
     def set_effects_volume(self, value):
         self.effects_volume = max(0, min(100, value))
@@ -61,6 +66,18 @@ class MusicManager:
         sound.set_volume(round(self.effects_volume * self.FOOTSTEP_GAIN * 128 / 100))
         sound.play()
 
+    def play_jump(self):
+        self.play_footstep()
+        if not self.jump_loaded:
+            self.jump_loaded = True
+            try:
+                self.jump_sound = pico2d.load_wav(str(self.JUMP_PATH))
+            except OSError:
+                return
+        if self.jump_sound is not None:
+            self.jump_sound.set_volume(round(self.effects_volume * self.JUMP_GAIN * 128 / 100))
+            self.jump_sound.play()
+
     def play(self, scene):
         if scene == self.current:
             return
@@ -88,10 +105,11 @@ class MusicManager:
             track.set_volume(round(value * self.GAINS[self.current] * 128 / 100))
 
     def close(self):
-        if self.click_sound is not None or self.footsteps:
+        if self.click_sound is not None or self.footsteps or self.jump_sound is not None:
             pico2d.Mix_HaltChannel(-1)
             self.click_sound = None
             self.footsteps = None
+            self.jump_sound = None
         track = self.tracks.get(self.current)
         if track is not None:
             track.stop()

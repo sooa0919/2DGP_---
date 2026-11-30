@@ -26,8 +26,9 @@ class Player:
     GRAVITY = 1500.0
     JUMP_SPEED = 560.0
     ANIMATION_FPS = {"idle": 8.0, "run": 10.0, "jump": 8.0, "fall": 8.0}
-    # Run frames at the widest stride, where a foot meets the ground.
-    STEP_FRAMES = (4, 9)
+    # Quick, light steps: four evenly spaced points in the ten-frame run
+    # cycle, including the widest strides (4 and 9) where a foot lands.
+    STEP_FRAMES = (1.5, 4, 6.5, 9)
     # Airborne time needed before touching down counts as a landing step, so
     # momentary gaps while walking down slopes stay silent.
     LANDING_AIR_TIME = .15
@@ -73,6 +74,7 @@ class Player:
         self.drop_serial = 0
         self.respawn_pending = False
         self.on_footstep = None  # Called once per footstep or landing.
+        self.on_jump = None  # Called when the character pushes off the ground.
         self.air_time = 0.0
         self.step_pending = False
 
@@ -89,6 +91,8 @@ class Player:
                     and event.key not in self.keys and self.grounded):
                 self.velocity_y = getattr(self.level, 'jump_speed', self.JUMP_SPEED)
                 self.grounded = False
+                if self.on_jump is not None and not self.in_water:
+                    self.on_jump()
             self.keys.add(event.key)
         elif event.type == pico2d.SDL_KEYUP:
             self.keys.discard(event.key)
