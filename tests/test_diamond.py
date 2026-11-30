@@ -132,20 +132,27 @@ class DiamondTests(unittest.TestCase):
                 self.source.update(1 / Diamond.FPS)
             self.assertEqual(frames, [0, 1, 2, 3, 4])
             self.assertEqual(self.source.frame, 0)
-            with patch('pico2d.draw_rectangle') as draw:
-                self.renderer.draw([self.source], 100, 20)
-            bounds = draw.call_args_list[0].args[:4]
-            self.assertEqual(bounds[2] - bounds[0], bounds[3] - bounds[1])
-            expected = (48, 164, 231) if has_blue else (150, 156, 162)
-            self.assertEqual(draw.call_args_list[0].args[4:7], expected)
+            images = {key: [Mock() for _ in range(Diamond.FRAMES)] for key in (True, False)}
+            self.renderer.frames = images
+            self.source.animation_time = 2 / Diamond.FPS
+            self.renderer.draw([self.source], 100, 20)
+            drawn = [i for i, image in enumerate(images[has_blue]) if image.draw.called]
+            # Blue sprouts animate their dew drop; a drained one holds still.
+            self.assertEqual(drawn, [2] if has_blue else [0])
+            self.assertFalse(any(image.draw.called for image in images[not has_blue]))
 
-    def test_source_placeholder_needs_no_deleted_images(self):
-        with patch('pico2d.load_image', side_effect=FileNotFoundError) as load:
+    def test_sprout_is_rooted_below_the_orb(self):
+        image = Mock()
+        with patch('pico2d.load_image', return_value=image) as load:
             renderer = DiamondRenderer()
-        load.assert_not_called()
-        with patch('pico2d.draw_rectangle') as draw:
-            renderer.draw([self.source], 0)
-        self.assertEqual(draw.call_count, 2)
+        self.assertEqual(load.call_count, 2 * Diamond.FRAMES)  # Blue and gray frames.
+        renderer.draw([self.source], 0)
+        x, y, w, h = image.draw.call_args.args
+        self.assertEqual(x, self.source.x)
+        self.assertLess(y - h / 2, self.source.bottom)  # Roots below the hit box.
+        self.assertGreater(y + h / 2, self.source.top)
+        renderer.draw([self.source], self.source.x + 2000)
+        self.assertEqual(image.draw.call_count, 1)  # Off screen: skipped.
 
     def test_falling_out_of_map_restores_the_diamond_color(self):
         self.extract()

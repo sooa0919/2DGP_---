@@ -1,9 +1,8 @@
-"""Color source with a square placeholder independent of removed object assets."""
+"""The first blue color source: a sprout cradling a glowing orb."""
 from dataclasses import dataclass
 
-import pico2d
-
-from .settings import SCREEN_WIDTH
+from .display import load_smooth_image
+from .settings import IMAGE_ROOT, SCREEN_WIDTH
 
 
 @dataclass
@@ -47,14 +46,30 @@ class Diamond:
 
 
 class DiamondRenderer:
+    """Draws the sprout (tools/make_color_sources.py) rooted in the grass.
+
+    The orb is the interactive part, so the sprite is placed with its orb on
+    the source's centre and its roots just below the source's hit box.
+    """
+    SIZE = (72, 84)
+    ORB_FROM_TOP = 45  # Orb centre within the sprite.
+    ORB_OFFSET = 3  # Lift the orb slightly so the roots sink into the grass.
+
+    def __init__(self):
+        folder = IMAGE_ROOT / 'background/stage1'
+        self.frames = {
+            True: [load_smooth_image(str(folder / f'blue_sprout_{i}.png')) for i in range(Diamond.FRAMES)],
+            False: [load_smooth_image(str(folder / f'blue_sprout_{i}_gray.png')) for i in range(Diamond.FRAMES)],
+        }
+
     def draw(self, sources, camera_x, camera_y=0):
         for source in sources:
             if getattr(source, 'sprite_name', None):
                 continue  # Illustrated sources draw their supplied art.
-            if source.right >= camera_x and source.left <= camera_x + SCREEN_WIDTH:
-                color = (48, 164, 231) if source.has_blue else (150, 156, 162)
-                half = source.WIDTH / 2
-                x, y = source.x - camera_x, source.y - camera_y
-                bounds = (round(x - half), round(y - half), round(x + half), round(y + half))
-                pico2d.draw_rectangle(*bounds, *color, filled=True)
-                pico2d.draw_rectangle(*bounds, 217, 225, 232)
+            width, height = self.SIZE
+            if source.x + width / 2 < camera_x or source.x - width / 2 > camera_x + SCREEN_WIDTH:
+                continue
+            # Once its blue is taken the sprout stays gray and still.
+            image = self.frames[bool(source.has_blue)][source.frame if source.has_blue else 0]
+            center_y = source.y + self.ORB_OFFSET + self.ORB_FROM_TOP - height / 2
+            image.draw(source.x - camera_x, center_y - camera_y, width, height)
