@@ -35,7 +35,7 @@ def main():
         sheet.alpha_composite(crop, (x, y))
     sheet.save(folder / 'wake_up.png')
     (folder / 'wake_up.json').write_text(json.dumps({'cell': 256, 'frames': 5,
-        'durations': [.4, .24, .24, .24, .24], 'foot_row': 246, 'source_boxes': boxes}, indent=2), encoding='utf-8')
+        'durations': [.24, .16, .16, .16, .16], 'foot_row': 246, 'source_boxes': boxes}, indent=2), encoding='utf-8')
 
 
 if __name__ == '__main__':

@@ -48,7 +48,7 @@ class WakeUpTests(unittest.TestCase):
         for _ in range(2):
             player.start_wake_up()
             self.assertEqual(player.frame, 0)
-            player.update(.5)
+            player.update(.3)
             self.assertEqual(player.frame, 1)
             player.update(10)
             self.assertFalse(player.waking_up)
