@@ -134,6 +134,24 @@ class TutorialTests(unittest.TestCase):
         self.assertEqual(self.player.ignored_platforms, [])
         self.assertEqual(self.player.drop_serial, 0)
 
+    def test_interaction_hover_uses_animated_left_mouse_image_without_text(self):
+        self.ui.mouse = Mock(h=160)
+        self.ui.mouse_pos = (240, 180)
+        with patch.object(self.colors, 'target_at', return_value=object()) as target, \
+                patch('pico2d.draw_rectangle'):
+            self.ui.draw(self.level, self.player, self.colors, 100, 60)
+            first = self.ui.mouse.clip_draw.call_args.args
+            self.ui.time = .4
+            self.ui.draw(self.level, self.player, self.colors, 100, 60)
+        target.assert_called_with(340, 240, self.level, self.player)
+        self.assertEqual(first, (0, self.ui.mouse.h-64, 16, 16, 270, 210, 40, 40))
+        self.assertEqual(self.ui.mouse.clip_draw.call_args.args[0], 16)
+        self.assertFalse(any('부여/회수' in call.args[2] for call in self.ui.small.draw.call_args_list))
+        self.ui.mouse.clip_draw.reset_mock()
+        with patch.object(self.colors, 'target_at', return_value=None), patch('pico2d.draw_rectangle'):
+            self.ui.draw(self.level, self.player, self.colors, 0)
+        self.ui.mouse.clip_draw.assert_not_called()
+
     def test_head_key_icons_follow_camera_then_change_from_move_to_jump(self):
         self.player.x, self.player.y = 400, 500
         with patch('pico2d.draw_rectangle'):

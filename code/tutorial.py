@@ -10,6 +10,8 @@ class Tutorial:
     def __init__(self):
         self.keyboard = load_pixel_image(str(
             IMAGE_ROOT / 'ui/Controllers and Keyboard/Controllers and Keyboard/kb_light_all.png'))
+        self.mouse = load_pixel_image(str(
+            IMAGE_ROOT / 'ui/Controllers and Keyboard/Controllers and Keyboard/mouse.png'))
         self.small = pico2d.load_font(str(FONT_PATH), 15)
         self.reset()
 
@@ -80,5 +82,7 @@ class Tutorial:
             x, y = self.mouse_pos
             target = colors.target_at(x + camera_x, y + camera_y, level, player)
             if target:
-                self.small.draw(min(x + 18, SCREEN_WIDTH - 130), min(y + 22, SCREEN_HEIGHT - 65),
-                                '좌클릭 부여/회수', (255, 245, 195))
+                frame = int(self.time * 3) % 2
+                self.mouse.clip_draw(frame * 16, self.mouse.h - 4 * 16, 16, 16,
+                                     min(x + 30, SCREEN_WIDTH - 24),
+                                     min(y + 30, SCREEN_HEIGHT - 72), 40, 40)
