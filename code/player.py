@@ -26,6 +26,11 @@ class Player:
     GRAVITY = 1500.0
     JUMP_SPEED = 560.0
     ANIMATION_FPS = {"idle": 8.0, "run": 10.0, "jump": 8.0, "fall": 8.0}
+    # Run frames at the widest stride, where a foot meets the ground.
+    STEP_FRAMES = (4, 9)
+    # Airborne time needed before touching down counts as a landing step, so
+    # momentary gaps while walking down slopes stay silent.
+    LANDING_AIR_TIME = .15
     MOVEMENT_KEYS = (pico2d.SDLK_SPACE, pico2d.SDLK_a, pico2d.SDLK_s, pico2d.SDLK_d)
 
     def __init__(self, level=None):
@@ -67,6 +72,9 @@ class Player:
         self.ignored_platforms = []
         self.drop_serial = 0
         self.respawn_pending = False
+        self.on_footstep = None  # Called once per footstep or landing.
+        self.air_time = 0.0
+        self.step_pending = False
 
     def handle_event(self, event):
         if self.waking_up:
@@ -101,6 +109,7 @@ class Player:
             return
         dx = int(pico2d.SDLK_d in self.keys) - int(pico2d.SDLK_a in self.keys)
         if self.level is not None:
+            start_x = self.x
             remaining = dt
             while remaining > 1e-9:
                 step = min(remaining, 1 / 120)
@@ -108,7 +117,12 @@ class Player:
                 if self.respawn_pending:
                     break
                 remaining -= step
-            self._animate(dt, dx)
+            landed = self._animate(dt, dx)
+            # Pushing against a wall keeps the run cycle but makes no steps.
+            walked = self.step_pending and abs(self.x - start_x) > .5
+            if (walked or landed) and not self.in_water and self.on_footstep is not None:
+                self.on_footstep()
+            self.step_pending = False
             return
         self.x += dx * self.SPEED * dt
         if not self.grounded:
@@ -135,6 +149,7 @@ class Player:
         self.y = floor + self.DRAW_SIZE / 2
         self.velocity_y = 0.0
         self.grounded = True
+        self.air_time = 0.0
         self.state, self.frame = "idle", 0.0
         self.keys.clear()
         self.ignored_platforms.clear()
@@ -311,16 +326,26 @@ class Player:
         cell = image.h // self.SHEET_ROWS[state]
         count = (image.w // cell) * self.SHEET_ROWS[state]
         if not self.grounded:
+            self.air_time += max(0, dt)
             # Follow the jump arc once instead of flapping between two poses.
             launch = getattr(self.level, 'jump_speed', self.JUMP_SPEED)
             pose = (0 if self.velocity_y > launch*.65 else
                     1 if self.velocity_y > 100 else
                     2 if self.velocity_y > -140 else 3)
             self.state, self.frame = state, float(min(count-1, pose))
-            return
+            return False
+        landed = self.air_time >= self.LANDING_AIR_TIME
+        self.air_time = 0.0
         if state != self.state:
             self.state, self.frame = state, 0.0
+        before = self.frame
         self.frame = (self.frame + self.ANIMATION_FPS[state] * dt) % count
+        if state == 'run' and not landed:
+            after = self.frame
+            self.step_pending = any(
+                (before < f <= after) if after >= before else (f > before or f <= after)
+                for f in self.STEP_FRAMES)
+        return landed
 
     def draw(self, camera_x, camera_y=0, opacity=1.0):
         image = self.current_images[self.state]

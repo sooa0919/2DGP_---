@@ -7,6 +7,10 @@ from .settings import ROOT
 class MusicManager:
     GAINS = {'title': 1.0, 'tutorial': 0.25}
     CLICK_PATH = ROOT / 'sound/sound/ui_sound/UI_Click_Soft_Wood_V02.wav'
+    # Soft, rustling grass steps; several takes avoid a mechanical repeat.
+    FOOTSTEP_PATHS = [ROOT / f'sound/sound/ui_sound/400 Sounds Pack/Footsteps/digital/'
+                      f'digital_footstep_grass_{i}.wav' for i in range(1, 5)]
+    FOOTSTEP_GAIN = .45
     TRACKS = {
         'title': ROOT / 'sound/sound/title_bgm/placidplace-fantasy-lucid-forestpart-two-49992.mp3',
         'tutorial': ROOT / 'sound/sound/bgm/stage_1.mp3',
@@ -19,6 +23,8 @@ class MusicManager:
         self.effects_volume = 80
         self.click_sound = None
         self.click_loaded = False
+        self.footsteps = None
+        self.last_footstep = -1
 
     def set_effects_volume(self, value):
         self.effects_volume = max(0, min(100, value))
@@ -37,6 +43,23 @@ class MusicManager:
         if self.click_sound is not None:
             self.click_sound.set_volume(round(self.effects_volume * 128 / 100))
             self.click_sound.play()
+
+    def play_footstep(self):
+        if self.footsteps is None:
+            self.footsteps = []
+            for path in self.FOOTSTEP_PATHS:
+                try:
+                    self.footsteps.append(pico2d.load_wav(str(path)))
+                except OSError:
+                    pass
+        if not self.footsteps:
+            return
+        import random
+        choices = [i for i in range(len(self.footsteps)) if i != self.last_footstep] or [0]
+        self.last_footstep = random.choice(choices)
+        sound = self.footsteps[self.last_footstep]
+        sound.set_volume(round(self.effects_volume * self.FOOTSTEP_GAIN * 128 / 100))
+        sound.play()
 
     def play(self, scene):
         if scene == self.current:
@@ -65,9 +88,10 @@ class MusicManager:
             track.set_volume(round(value * self.GAINS[self.current] * 128 / 100))
 
     def close(self):
-        if self.click_sound is not None:
+        if self.click_sound is not None or self.footsteps:
             pico2d.Mix_HaltChannel(-1)
             self.click_sound = None
+            self.footsteps = None
         track = self.tracks.get(self.current)
         if track is not None:
             track.stop()

@@ -122,6 +122,7 @@ def main():
                     collision_debug.visible = False
                     background = Background(level)
                     player = Player(level)
+                    player.on_footstep = music.play_footstep
                     player.enter_level(level)
                     player.start_wake_up()
                     camera = Camera(SCREEN_WIDTH, level.width,
