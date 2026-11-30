@@ -1,5 +1,5 @@
 import pico2d
-from .display import load_pixel_image
+from .display import load_smooth_image
 
 from .settings import GROUND_HEIGHT, IMAGE_ROOT, SCREEN_HEIGHT, WORLD_WIDTH
 
@@ -9,11 +9,15 @@ class Player:
     DRAW_SIZE = 72
     RUN_DRAW_SIZE = 80
     JUMP_DRAW_SIZE = 88
-    # Opaque lower edge of each supplied run frame, in source pixels.
-    RUN_FOOT_ROWS = (60, 64, 64, 55, 52, 60, 64, 64, 55, 52)
-    JUMP_FOOT_ROWS = (60, 59, 58, 58)
-    # Opaque body/head envelope in the 64px source: x=6..58, y=8..64.
-    # The run pose leans forward; include its head without using the full frame.
+    SOURCE_SIZE = 256
+    SHEET_ROWS = {'idle': 2, 'run': 1, 'jump': 1, 'fall': 1}
+    # Visible foot edges in the updated 256px source cells.
+    IDLE_FOOT_ROWS = (246, 246, 246, 247, 246, 246, 246, 246,
+                      246, 246, 246, 246, 246, 246, 246, 246)
+    RUN_FOOT_ROWS = (246, 246, 245, 245, 246, 246, 246, 246, 246, 246)
+    JUMP_FOOT_ROWS = (247, 247, 247, 247)
+    # Gameplay bounds use a stable 64-unit reference, independently of source
+    # resolution, so a higher-resolution sheet does not alter movement physics.
     HALF_WIDTH = 26 * DRAW_SIZE / SIZE
     FOOT_HALF_WIDTH = 7 * DRAW_SIZE / SIZE
     TOP_OFFSET = 24 * DRAW_SIZE / SIZE
@@ -27,21 +31,20 @@ class Player:
     def __init__(self, level=None):
         self.level = level
         self.images = {
-            state: load_pixel_image(
+            state: load_smooth_image(
                 str(IMAGE_ROOT / "character" / state / f"{state}_blue.png")
             )
             for state in ("idle", "run", "jump")
         }
         self.gray_images = {
-            "idle": load_pixel_image(str(IMAGE_ROOT / "character" / "idle" / "idle_gray.png")),
-            "run": load_pixel_image(str(IMAGE_ROOT / "character" / "run" / "run_grey.png")),
-            "jump": load_pixel_image(str(IMAGE_ROOT / "character" / "jump" / "jump_grey.png")),
+            state: load_smooth_image(str(IMAGE_ROOT / 'character' / state / f'{state}_gray.png'))
+            for state in ('idle', 'run', 'jump')
         }
         self.images["fall"] = self.images["jump"]
         self.gray_images["fall"] = self.gray_images["jump"]
         self.color_images = {'blue': self.images}
         for color in ('green', 'yellow'):
-            sheets = {state: load_pixel_image(str(
+            sheets = {state: load_smooth_image(str(
                 IMAGE_ROOT / 'character' / state / f'{state}_{color}.png'))
                 for state in ('idle', 'run', 'jump')}
             sheets['fall'] = sheets['jump']
@@ -273,7 +276,8 @@ class Player:
         state = ("run" if dx else "idle") if self.grounded else (
             "jump" if self.velocity_y > 0 else "fall")
         image = self.current_images[state]
-        count = (image.w // self.SIZE) * (image.h // self.SIZE)
+        cell = image.h // self.SHEET_ROWS[state]
+        count = (image.w // cell) * self.SHEET_ROWS[state]
         start = max(0, count - 2) if state == "fall" else 0
         end = max(1, count - 2) if state == "jump" else count
         if state != self.state:
@@ -282,21 +286,22 @@ class Player:
 
     def draw(self, camera_x, camera_y=0, opacity=1.0):
         image = self.current_images[self.state]
-        columns = image.w // self.SIZE
+        cell = image.h // self.SHEET_ROWS[self.state]
+        columns = image.w // cell
         row, column = divmod(int(self.frame), columns)
         # Run and jump sprites face right; idle sprites face left.
         flip = (self.facing > 0) if self.state == "idle" else (self.facing < 0)
         draw_size = (self.RUN_DRAW_SIZE if self.state == "run" else
                      self.JUMP_DRAW_SIZE if self.state in ("jump", "fall") else self.DRAW_SIZE)
         foot_rows = self.RUN_FOOT_ROWS if self.state == "run" else (
-            self.JUMP_FOOT_ROWS if self.state in ("jump", "fall") else (self.SIZE,))
+            self.JUMP_FOOT_ROWS if self.state in ("jump", "fall") else self.IDLE_FOOT_ROWS)
         foot_row = foot_rows[int(self.frame) % len(foot_rows)]
-        draw_y = self.bottom + draw_size / 2 - (self.SIZE - foot_row) * draw_size / self.SIZE
+        draw_y = self.bottom + draw_size / 2 - (self.SOURCE_SIZE-foot_row) * draw_size / self.SOURCE_SIZE
         if opacity != 1:
             image.opacify(opacity)
         image.clip_composite_draw(
-            column * self.SIZE, image.h - (row + 1) * self.SIZE,
-            self.SIZE, self.SIZE, 0, "h" if flip else "",
+            column * cell, image.h - (row + 1) * cell,
+            cell, cell, 0, "h" if flip else "",
             round(self.x - camera_x), round(draw_y - camera_y), draw_size, draw_size,
         )
         if opacity != 1:

@@ -21,7 +21,7 @@ class Sprite:
         self.image = Image.open(path).convert("RGBA")
         self.w, self.h = self.image.size
         self.opacity = 1.0
-        self.pixel_art = ('character' in str(path) or 'Controllers and Keyboard' in str(path)
+        self.pixel_art = ('Controllers and Keyboard' in str(path)
                           or 'background/grayscale' in str(path).replace('\\', '/'))
 
     def opacify(self, opacity):
@@ -32,7 +32,11 @@ class Sprite:
         bitmap = self.image.resize((w, h), Image.Resampling.NEAREST if self.pixel_art else Image.Resampling.LANCZOS)
         if self.opacity != 1.0:
             bitmap.putalpha(bitmap.getchannel("A").point(lambda v: round(v * self.opacity)))
-        canvas.paste(bitmap, (round(x - w / 2), round(648 - y - h / 2)), bitmap)
+        position = (round(x - w / 2), round(648 - y - h / 2))
+        if canvas.mode == 'RGBA':
+            canvas.alpha_composite(bitmap, position)
+        else:
+            canvas.paste(bitmap, position, bitmap)
 
     def clip_composite_draw(self, x, y, w, h, angle, flip, cx, cy, dw, dh):
         original = self.image

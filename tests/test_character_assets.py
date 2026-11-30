@@ -16,16 +16,16 @@ class CharacterAssetTests(unittest.TestCase):
             self.player = Player()
 
     def test_updated_sheets_use_all_frames_in_both_color_states(self):
-        for has_blue in (True, False):
-            self.player.has_blue = has_blue
+        for color in ('blue', 'green', 'yellow', None):
+            self.player.color = color
             for state, count in (("idle", 16), ("run", 10)):
-                with self.subTest(has_blue=has_blue, state=state):
+                with self.subTest(color=color, state=state):
                     self.player.state, self.player.frame = state, count - 1
                     self.player.draw(0)
                     image = self.player.current_images[state]
                     args = image.clip_composite_draw.call_args.args
-                    self.assertEqual(args[:4], (448, 0, 64, 64) if state == "idle"
-                                     else (576, 0, 64, 64))
+                    self.assertEqual(args[:4], (1792, 0, 256, 256) if state == "idle"
+                                     else (2304, 0, 256, 256))
                     self.player._animate(1 / self.player.ANIMATION_FPS[state],
                                          1 if state == "run" else 0)
                     self.assertAlmostEqual(self.player.frame, 0)
@@ -39,12 +39,13 @@ class CharacterAssetTests(unittest.TestCase):
                 self.player.draw(0)
                 self.assertEqual(self.player.current_images["run"].clip_composite_draw.call_args.args[5], flip)
 
-    def test_supplied_grey_sheets_are_loaded_directly(self):
+    def test_supplied_gray_sheets_are_loaded_directly(self):
         with patch("pico2d.load_image", return_value=Mock(w=640, h=64)) as load:
             Player()
         paths = [call.args[0] for call in load.call_args_list]
-        self.assertIn(str(IMAGE_ROOT / "character/run/run_grey.png"), paths)
-        self.assertIn(str(IMAGE_ROOT / "character/jump/jump_grey.png"), paths)
+        self.assertIn(str(IMAGE_ROOT / "character/run/run_gray.png"), paths)
+        self.assertIn(str(IMAGE_ROOT / "character/jump/jump_gray.png"), paths)
+        self.assertFalse(any('_grey.png' in path for path in paths))
         self.assertNotIn(str(IMAGE_ROOT / "background/grayscale/character/run.png"), paths)
 
     def test_jump_rises_with_first_two_frames_and_falls_with_last_two(self):
@@ -59,23 +60,34 @@ class CharacterAssetTests(unittest.TestCase):
                     self.assertIn(int(self.player.frame), valid)
                     self.player.draw(0)
                     args = self.player.current_images[state].clip_composite_draw.call_args.args
-                    self.assertIn(args[0], [frame * 64 for frame in valid])
+                    self.assertIn(args[0], [frame * 256 for frame in valid])
             self.player.grounded = True
             self.player._animate(0.1, 0)
             self.assertEqual(self.player.state, "idle")
             self.player._animate(0.1, 1)
             self.assertEqual(self.player.state, "run")
 
-    def test_run_size_and_foot_alignment_match_visible_pixels_in_every_frame(self):
-        for has_blue, color in ((True, "blue"), (False, "grey")):
-            self.player.has_blue = has_blue
-            self.player.state = "run"
-            with Image.open(IMAGE_ROOT / f"character/run/run_{color}.png") as sheet:
-                for frame in range(10):
-                    self.player.frame = frame
-                    self.player.draw(0)
-                    args = self.player.current_images["run"].clip_composite_draw.call_args.args
-                    self.assertEqual(args[-2:], (80, 80))
-                    bottom_row = sheet.crop((frame * 64, 0, (frame + 1) * 64, 64)).getbbox()[3]
-                    visible_bottom = args[7] - 40 + (64 - bottom_row) * 80 / 64
-                    self.assertAlmostEqual(visible_bottom, self.player.bottom, delta=0.5)
+    def test_frame_crops_sizes_and_foot_alignment_match_all_four_supplied_colors(self):
+        for color in ('blue', 'green', 'yellow', 'gray'):
+            self.player.color = None if color == 'gray' else color
+            for state, count, size in (('idle', 16, 72), ('run', 10, 80), ('jump', 4, 88)):
+                self.player.state = state
+                with Image.open(IMAGE_ROOT / f'character/{state}/{state}_{color}.png') as sheet:
+                    for frame in range(count):
+                        with self.subTest(color=color, state=state, frame=frame):
+                            self.player.frame = frame
+                            self.player.draw(0)
+                            args = self.player.current_images[state].clip_composite_draw.call_args.args
+                            self.assertEqual(args[-2:], (size, size))
+                            columns = sheet.width//256
+                            row, column = divmod(frame, columns)
+                            self.assertEqual(args[:4], (column*256, sheet.height-(row+1)*256, 256, 256))
+                            alpha = sheet.crop((column*256, row*256, (column+1)*256, (row+1)*256)).getchannel('A')
+                            bottom_row = alpha.point(lambda a: 255 if a >= 128 else 0).getbbox()[3]
+                            visible_bottom = args[7]-size/2 + (256-bottom_row)*size/256
+                            self.assertAlmostEqual(visible_bottom, self.player.bottom, delta=.5)
+
+    def test_illustrated_character_textures_use_smooth_sampling(self):
+        with patch('code.player.load_smooth_image', return_value=Mock(w=2048, h=512)) as load:
+            Player()
+        self.assertEqual(load.call_count, 12)

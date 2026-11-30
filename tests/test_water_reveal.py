@@ -37,14 +37,9 @@ class WaterRevealTests(unittest.TestCase):
                 level.water[0].has_blue = True
                 player.x, player.y = 347, 310
                 self.assertTrue(player.in_water)
-                sheet = player.current_images[player.state]
-                original_image = sheet.image
-                sheet.image = original_image.copy()
-                sheet.image.putalpha(sheet.image.getchannel('A').point(lambda a: 255 if a else 0))
                 renderer.canvas = Image.new('RGBA', (1152, 648))
                 player.draw(0)
                 silhouette = np.array(renderer.canvas.getchannel('A')) > 0
-                sheet.image = original_image
 
                 def render(character):
                     renderer.canvas = Image.new('RGB', (1152, 648))
@@ -60,6 +55,6 @@ class WaterRevealTests(unittest.TestCase):
                 changed = np.any(opaque_water != revealed, axis=2)
                 self.assertTrue((changed & silhouette).any())
                 self.assertFalse((changed & ~silhouette).any())
-                self.assertEqual(sheet.opacity, 1)
+                self.assertEqual(player.current_images[player.state].opacity, 1)
         finally:
             renderer.canvas = original_canvas

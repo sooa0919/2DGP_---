@@ -22,7 +22,7 @@ def clear_canvas():
 
 
 def load_pixel_image(path):
-    """Keep pixel characters and keyboard icons crisp under the smooth art default."""
+    """Keep keyboard icons and pixel backgrounds crisp under the smooth art default."""
     import pico2d
     image = pico2d.load_image(path)
     if isinstance(image, pico2d.Image):
