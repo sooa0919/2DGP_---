@@ -1,6 +1,6 @@
 """Forest backdrop and the supplied, fully assembled stage illustration."""
 import pico2d
-from .display import load_pixel_image
+from .display import load_smooth_image
 
 from .settings import IMAGE_ROOT, SCREEN_WIDTH, SCREEN_HEIGHT
 from .diamond import DiamondRenderer
@@ -13,10 +13,12 @@ from .gameplay_leaves import GameplayLeaves
 class ForestBlockout:
     def __init__(self, level):
         self.level = level
-        folder = IMAGE_ROOT / 'background/grayscale/background3_jungle2'
-        self.layers = [load_pixel_image(str(folder / f'plx-{i}.png')) for i in range(1, 6)]
-        folder = IMAGE_ROOT / 'background/background_layer/background3_jungle2'
-        self.color_layers = [load_pixel_image(str(folder / f'plx-{i}.png')) for i in range(1, 6)]
+        # Painted bluish forest (tools/make_forest_background.py), drawn in
+        # the same illustrated style as the stage rather than as pixel art.
+        folder = IMAGE_ROOT / 'background/grayscale/forest_painted'
+        self.layers = [load_smooth_image(str(folder / f'layer_{i}.png')) for i in range(1, 6)]
+        folder = IMAGE_ROOT / 'background/background_layer/forest_painted'
+        self.color_layers = [load_smooth_image(str(folder / f'layer_{i}.png')) for i in range(1, 6)]
         self.colored = False
         self.palette_key_down = False
         self.diamonds = DiamondRenderer()
