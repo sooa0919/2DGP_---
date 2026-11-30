@@ -47,15 +47,23 @@ def main():
             frames.append(render())
         frames[0].save(output / 'interaction_mouse.gif', append_images=frames[1:],
                        save_all=True, duration=400, loop=0)
-        camera.snap_to(2000, 500)
-        player.x, player.y = 2000, -200
-        player.update(.01)
+        camera.snap_to(1120, 160)
+        player.x, player.y = 1120, 180+player.FOOT_OFFSET
+        player.grounded = False
+        falling = []
+        for _ in range(40):
+            player.update(.05)
+            bg.update(.05)
+            falling.append(render().resize((864, 486), Image.Resampling.LANCZOS))
+            if player.respawn_pending:
+                break
         fade.update(0, level, player, camera, colors, tutorial)
         frames = [render().resize((864, 486), Image.Resampling.LANCZOS)]
         for _ in range(29):
             fade.update(.05, level, player, camera, colors, tutorial)
             frames.append(render().resize((864, 486), Image.Resampling.LANCZOS))
-        frames[0].save(output / 'respawn_fade.gif', append_images=frames[1:],
+        animation = falling+frames
+        animation[0].save(output / 'respawn_fade.gif', append_images=animation[1:],
                        save_all=True, duration=50, loop=0)
         contact = Image.new('RGB', (1728, 972))
         for i, frame in enumerate((3, 9, 16, 29)):
