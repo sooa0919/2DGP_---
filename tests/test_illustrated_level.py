@@ -294,10 +294,12 @@ class IllustratedStageTests(unittest.TestCase):
         gray, green = art.vine_images['_gray'], art.vine_images['']
         art.draw_vines(0, 0)
         gray['stems'][0].clip_draw.assert_not_called()
-        # The dormant sprout is drawn above the shade, with a green rim behind it.
+        # The dormant sprout is drawn above the shade over a soft light, with
+        # no second copy of the sprout behind it.
         art.draw_dormant_vines(0, 0)
         gray['bud_big'].draw.assert_called_once()
-        green['bud_big'].draw.assert_called_once()
+        green['bud_big'].draw.assert_not_called()
+        self.assertGreater(art.vine_mote.draw.call_count, 1)
         vine = self.level.vines[0]
         vine.active = True
         self.level.update(vine.GROW_TIME * .5, self.player)

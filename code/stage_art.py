@@ -208,15 +208,16 @@ class StageArt:
             self.vine_mote.opacify(1.0)
 
     def draw_dormant(self, name, x, ground_y, seed):
-        """A gray sprout with a breathing green rim and rising sparks: it wants green."""
+        """A gray sprout over a soft green light, with rising sparks: it wants green."""
         import math
         w, h = self.vine_art['bud_big']
         pulse = .5 + .5 * math.sin(self.time * 2.6 + seed * 1.3)
-        green, gray = self.vine_images[''][name], self.vine_images['_gray' if not self.colored else ''][name]
-        scale = 1.2 + .08 * pulse
-        green.opacify(.6 + .4 * pulse)
-        green.draw(x, ground_y - 5 + h * scale / 2, w * scale, h * scale)
-        green.opacify(1.0)
+        gray = self.vine_images['_gray' if not self.colored else ''][name]
+        # A soft light behind it (not a second copy of the sprout).
+        glow = 70 + 14 * pulse
+        self.vine_mote.opacify(.18 + .17 * pulse)
+        self.vine_mote.draw(x, ground_y + h * .55, glow, glow)
+        self.vine_mote.opacify(1.0)
         gray.draw(x, ground_y - 2 + h / 2, w, h)
         for k in range(4):
             # Sparks drift up and fade, staggered.

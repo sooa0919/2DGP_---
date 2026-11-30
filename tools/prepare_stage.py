@@ -23,6 +23,10 @@ REGIONS = {
 }
 
 
+# Object-art boxes (left, top, right, bottom in image pixels) to clear.
+ERASE_OBJECTS = [(1917, 740, 1938, 872)]
+
+
 def grayscale(image):
     result = ImageOps.grayscale(image).convert('RGBA')
     result.putalpha(image.getchannel('A'))
@@ -71,6 +75,10 @@ def main():
     door.save(folder / 'door_on.png')
     ceiling_bounds = (3850, 515, 3935, 610)
     save('source_ceiling', terrain, ceiling_bounds)
+    # The leafy strand hanging from the tree right behind the first lift
+    # vine doubled its stem; remove it from the object layer only.
+    for box in ERASE_OBJECTS:
+        sheets['object'].paste((0, 0, 0, 0), box)
     objects = grayscale(sheets['object'])
     # Tile pixels and alpha are never erased, dilated, repaired or sampled from
     # neighboring tiles. Objects and gimmicks are separate layers behind them.
