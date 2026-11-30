@@ -9,6 +9,7 @@ from .door_effect import DoorEffectRenderer
 from .forest_lighting import ForestLighting
 from .gameplay_leaves import GameplayLeaves
 from .ground_effects import GrassField, LandingDust
+from .color_effects import ColorEffects
 
 
 class ForestBlockout:
@@ -29,6 +30,7 @@ class ForestBlockout:
         self.leaves = GameplayLeaves()
         self.grass = GrassField()
         self.dust = LandingDust()
+        self.color_effects = ColorEffects()
         self.time = 0.0
         self.scroll_rates = (0, .12, .24, .4, .6)
 
@@ -36,6 +38,7 @@ class ForestBlockout:
         self.time += dt
         self.grass.update(dt, player)
         self.dust.update(dt)
+        self.color_effects.update(dt)
 
     def handle_event(self, event, enabled=True):
         if event.type == pico2d.SDL_WINDOWEVENT:
@@ -78,3 +81,5 @@ class ForestBlockout:
         self.lighting.draw(self.level, camera_x, camera_y, self.time,
                            colored=self.colored)
         self.leaves.draw_foreground(camera_x, camera_y, self.time)
+        # Color always glows on top, untouched by the forest shade.
+        self.color_effects.draw(camera_x, camera_y)

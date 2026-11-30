@@ -7,7 +7,13 @@ from .settings import SCREEN_HEIGHT, SCREEN_WIDTH
 class ColorSystem:
     INTERACTION_RADIUS = 140
 
+    KEY_COLORS = {pico2d.SDLK_1: 'blue', pico2d.SDLK_2: 'green', pico2d.SDLK_3: 'yellow'}
+
     def __init__(self):
+        # Called as on_change(kind, color, point) after a successful exchange
+        # ('extract', 'deposit', 'reclaim', 'give' with the clicked world
+        # point) or a 1-3 key switch ('switch', point None).
+        self.on_change = None
         self.reset()
 
     def reset(self):
@@ -51,8 +57,12 @@ class ColorSystem:
             self.reset()
         elif event.type == pico2d.SDL_KEYDOWN and event.key in (pico2d.SDLK_1, pico2d.SDLK_2, pico2d.SDLK_3):
             if player.color is not None:
-                player.color = {pico2d.SDLK_1: 'blue', pico2d.SDLK_2: 'green', pico2d.SDLK_3: 'yellow'}[event.key]
+                color = self.KEY_COLORS[event.key]
+                changed = color != player.color
+                player.color = color
                 self.notice = ''
+                if changed and self.on_change is not None:
+                    self.on_change('switch', color, None)
             else:
                 self.notice = '색을 먼저 회수하세요.'
         elif event.type == pico2d.SDL_MOUSEBUTTONDOWN and event.button == pico2d.SDL_BUTTON_LEFT:
@@ -101,4 +111,6 @@ class ColorSystem:
             'reclaim' if extracting else 'give')
         self.last_transfer = (color, action)
         self.notice = ''
+        if self.on_change is not None:
+            self.on_change(action, color, (x, y))
         return True

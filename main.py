@@ -25,6 +25,25 @@ def scene_position(camera, level):
     return camera.view_position(*(effect.shake_offset if effect else (0, 0)))
 
 
+def color_feedback(music, background, player):
+    """Sound and light for color leaving or reaching the character."""
+    def body():
+        return player.x, (player.bottom + player.top) / 2
+
+    def changed(kind, color, point):
+        music.play_color(kind)
+        effects = getattr(background, 'color_effects', None)
+        if effects is None:
+            return
+        if kind == 'switch':
+            effects.burst(color, body)
+        elif kind in ('extract', 'reclaim'):
+            effects.transfer(color, point, body)
+        else:
+            effects.transfer(color, body, point)
+    return changed
+
+
 def main():
     pico2d.open_canvas(SCREEN_WIDTH, SCREEN_HEIGHT)
     music = None
@@ -130,6 +149,7 @@ def main():
                     camera = Camera(SCREEN_WIDTH, level.width,
                                     getattr(level, 'height', SCREEN_HEIGHT))
                     colors = ColorSystem()
+                    colors.on_change = color_feedback(music, background, player)
                     tutorial = Tutorial() if getattr(level, 'is_tutorial', False) else None
                     title = None
                     loading.ready = True

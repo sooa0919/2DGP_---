@@ -14,6 +14,12 @@ class MusicManager:
     # A soft rush of air as the cape lifts, over a push-off from the grass.
     JUMP_PATH = ROOT / 'sound/sound/ui_sound/400 Sounds Pack/Other/whoosh_1.wav'
     JUMP_GAIN = .3
+    # Color drawn in swells toward the character; color given out shimmers.
+    COLOR_SOUNDS = {'take': ROOT / 'sound/sound/wav/heal_01.wav',
+                    'give': ROOT / 'sound/sound/wav/enchant_01.wav'}
+    COLOR_KINDS = {'extract': 'take', 'reclaim': 'take',
+                   'deposit': 'give', 'give': 'give', 'switch': 'give'}
+    COLOR_GAIN = .55
     TRACKS = {
         'title': ROOT / 'sound/sound/title_bgm/placidplace-fantasy-lucid-forestpart-two-49992.mp3',
         'tutorial': ROOT / 'sound/sound/bgm/stage_1.mp3',
@@ -30,6 +36,7 @@ class MusicManager:
         self.last_footstep = -1
         self.jump_sound = None
         self.jump_loaded = False
+        self.color_sounds = {}
 
     def set_effects_volume(self, value):
         self.effects_volume = max(0, min(100, value))
@@ -78,6 +85,20 @@ class MusicManager:
             self.jump_sound.set_volume(round(self.effects_volume * self.JUMP_GAIN * 128 / 100))
             self.jump_sound.play()
 
+    def play_color(self, kind):
+        name = self.COLOR_KINDS.get(kind)
+        if name is None:
+            return
+        if name not in self.color_sounds:
+            try:
+                self.color_sounds[name] = pico2d.load_wav(str(self.COLOR_SOUNDS[name]))
+            except OSError:
+                self.color_sounds[name] = None
+        sound = self.color_sounds[name]
+        if sound is not None:
+            sound.set_volume(round(self.effects_volume * self.COLOR_GAIN * 128 / 100))
+            sound.play()
+
     def play(self, scene):
         if scene == self.current:
             return
@@ -105,11 +126,13 @@ class MusicManager:
             track.set_volume(round(value * self.GAINS[self.current] * 128 / 100))
 
     def close(self):
-        if self.click_sound is not None or self.footsteps or self.jump_sound is not None:
+        if (self.click_sound is not None or self.footsteps or self.jump_sound is not None
+                or any(self.color_sounds.values())):
             pico2d.Mix_HaltChannel(-1)
             self.click_sound = None
             self.footsteps = None
             self.jump_sound = None
+            self.color_sounds = {}
         track = self.tracks.get(self.current)
         if track is not None:
             track.stop()
