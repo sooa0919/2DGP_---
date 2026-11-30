@@ -7,6 +7,11 @@ from .gimmicks import Vine
 from .door_effect import DoorOpeningEffect
 
 
+WATERFALL_FRAMES = 12
+WATERFALL_FRAME_TIME = .05
+WATERFALL_PERIOD = WATERFALL_FRAMES * WATERFALL_FRAME_TIME
+
+
 class IllustratedLevel(Level):
     is_tutorial = True
     gimmicks_enabled = True
@@ -27,11 +32,14 @@ class IllustratedLevel(Level):
         self.color_sources = [Diamond(164, 112),
             StageColorSource(3130, 315, 3220, 390, '천장 노랑 원천', 'lamp_door', 'yellow'),
             StageColorSource(3850, 398, 3935, 493, '천장 파랑 원천', 'source_ceiling', 'blue')]
-        fall = ((160, 749), (190, 734), (225, 721), (267, 699), (302, 665),
-                (325, 599), (341, 478), (359, 300), (381, 120), (408, 72),
-                (470, 73), (538, 69), (523, 41), (475, 10), (405, 0),
-                (350, 11), (319, 46), (326, 85), (329, 205), (319, 377),
-                (306, 522), (291, 623), (273, 665), (232, 694), (192, 719))
+        # Matches tools/make_waterfall.py: the cap over the left cliff, the
+        # straight column and the foaming basin below it.
+        fall = ((304, 727), (333, 745), (360, 750), (396, 750), (429, 744),
+                (452, 731), (465, 712), (467, 692), (464, 660), (463, 74),
+                (478, 60), (500, 53), (518, 45), (528, 33), (525, 18), (510, 8),
+                (480, 3), (440, 1), (380, 1), (345, 4), (322, 14), (310, 30),
+                (307, 46), (316, 57), (334, 62), (352, 66), (357, 120),
+                (358, 716), (345, 718), (325, 721), (306, 724))
         pool = ((2490, 66), (2535, 68), (2590, 66), (2665, 69),
                 (2655, 47), (2615, 35), (2570, 34), (2520, 43))
         self.water = [ShapedWater(fall, True), ShapedWater(pool)]
@@ -139,7 +147,7 @@ class IllustratedLevel(Level):
             source.update(dt)
         for water in self.water:
             if water.has_blue:
-                water.animation_time = (water.animation_time + dt) % .66
+                water.animation_time = (water.animation_time + dt) % WATERFALL_PERIOD
         self.elevator.update(dt, player, self.collision_platforms_near(player.left, player.right))
         self.door_motion.update(dt, self.door, self.door_switch.active, player)
         effect_dt = dt

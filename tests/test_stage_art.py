@@ -32,11 +32,10 @@ class StageArtTests(unittest.TestCase):
         layout = json.loads((folder / 'layout.json').read_text(encoding='utf-8'))
         with Image.open(ROOT / 'image/background/tile/tile.png') as source:
             terrain_alpha = source.convert('RGBA').resize((4096, 1008), Image.Resampling.LANCZOS).getchannel('A')
-        for name in ('water1', 'water2', 'water3', 'pool'):
+        for name in ('pool',):
             left, bottom, right, top = layout[name]
             bounds = (left, 1008-top, right, 1008-bottom)
-            original_name = 'water_tile' if name == 'pool' else name
-            with Image.open(ROOT / f'image/background/tile/{original_name}.png') as source:
+            with Image.open(ROOT / 'image/background/tile/water_tile.png') as source:
                 alpha = source.convert('RGBA').resize((4096, 1008), Image.Resampling.LANCZOS).crop(bounds).getchannel('A')
             expected = ImageChops.multiply(alpha, ImageOps.invert(terrain_alpha.crop(bounds)))
             with Image.open(folder / f'{name}.png') as overlay:
@@ -44,9 +43,30 @@ class StageArtTests(unittest.TestCase):
 
     def test_static_background_contains_no_baked_waterfall_frames(self):
         with Image.open(ROOT / 'image/background/stage1/stage_0.png') as chunk:
-            # Mid-air waterfall section: all three frame silhouettes must be
-            # absent, including their thin antialiased edge remnants.
-            self.assertEqual(chunk.crop((300, 350, 390, 500)).getchannel('A').getextrema(), (0, 0))
+            # Mid-air waterfall section below the cliff: the falling water is
+            # a separate animated layer, never part of the terrain chunk.
+            self.assertEqual(chunk.crop((360, 400, 460, 900)).getchannel('A').getextrema(), (0, 0))
+
+    def test_waterfall_frames_share_bounds_and_loop_with_motion(self):
+        import json
+        from code.illustrated_level import WATERFALL_FRAMES
+        folder = ROOT / 'image/background/stage1'
+        layout = json.loads((folder / 'layout.json').read_text(encoding='utf-8'))
+        self.assertFalse(any(name.startswith('water') and not name.startswith('waterfall')
+                             for name in layout))
+        bounds = {tuple(layout[f'waterfall_{i}']) for i in range(WATERFALL_FRAMES)}
+        self.assertEqual(len(bounds), 1)
+        frames = []
+        for i in range(WATERFALL_FRAMES):
+            with Image.open(folder / f'waterfall_{i}.png') as image:
+                frames.append(np.array(image.convert('RGBA')).astype(int))
+        # Every frame moves, and the last frame leads smoothly into the first.
+        for a, b in zip(frames, frames[1:] + frames[:1]):
+            self.assertGreater(np.abs(a - b).mean(), .5)
+        with Image.open(folder / 'waterfall_0_gray.png') as gray:
+            pixels = np.array(gray)
+        opaque = pixels[:, :, 3] > 0
+        self.assertTrue((pixels[:, :, 0][opaque] == pixels[:, :, 2][opaque]).all())
 
     def test_background_chunks_are_gray_and_keep_transparency(self):
         for i in range(4):
@@ -80,7 +100,7 @@ class StageArtTests(unittest.TestCase):
             expected_world = Image.new('RGB', (4096, 1008), (32, 40, 48))
             for i, sprite in enumerate(art.objects):
                 expected_world.paste(sprite.image, (i * 1024, 0), sprite.image)
-            for name in ('water1', 'pool', 'leaf_0', 'leaf_1', 'leaf_2', 'leaf_3',
+            for name in ('waterfall_0', 'pool', 'leaf_0', 'leaf_1', 'leaf_2', 'leaf_3',
                          'lamp_upper', 'door', 'lamp_door', 'ropes', 'elevator', 'lamp_elevator'):
                 left, bottom, right, top = art.layout[name]
                 sprite = art.sprites[name].image

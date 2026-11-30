@@ -364,8 +364,21 @@ class Player:
             if not touching:
                 return
             if pool.is_waterfall and self.bottom >= 96:
-                left = min(p.left for p in touching) - self.HALF_WIDTH
-                right = max(p.right for p in touching) + self.HALF_WIDTH
+                # Leave through the nearer side of the whole connected column,
+                # which can be wider than the character itself.
+                level = [p for p in pool.frozen_platforms if p.top > self.bottom and p.bottom < self.top]
+                left = min(p.left for p in touching)
+                right = max(p.right for p in touching)
+                grown = True
+                while grown:
+                    grown = False
+                    for p in level:
+                        if p.left < left <= p.right:
+                            left, grown = p.left, True
+                        if p.left <= right < p.right:
+                            right, grown = p.right, True
+                left -= self.HALF_WIDTH
+                right += self.HALF_WIDTH
                 self.x = min((left, right), key=lambda x: abs(x - self.x))
             else:
                 self.y = max(p.top for p in touching) + self.FOOT_OFFSET

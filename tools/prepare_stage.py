@@ -36,7 +36,7 @@ def main():
         terrain = image.convert('RGBA').resize(STAGE_SIZE, Image.Resampling.LANCZOS)
     stage = grayscale(terrain)
     sheets = {}
-    for name in ('water1', 'water2', 'water3', 'water_tile', 'color_system', 'object'):
+    for name in ('water_tile', 'color_system', 'object'):
         with Image.open(ROOT / f'image/background/tile/{name}.png') as image:
             sheets[name] = image.convert('RGBA').resize(STAGE_SIZE, Image.Resampling.LANCZOS)
     manifest = {}
@@ -55,10 +55,6 @@ def main():
         left, top, right, bottom = bounds
         manifest[name] = [left, STAGE_SIZE[1] - bottom, right, STAGE_SIZE[1] - top]
 
-    # All three frames use a common crop so their positions never jitter.
-    water_bounds = (150, 250, 555, 1008)
-    for frame in range(1, 4):
-        save(f'water{frame}', sheets[f'water{frame}'], water_bounds, behind_terrain=True)
     save('pool', sheets['water_tile'], sheets['water_tile'].getbbox(), behind_terrain=True)
     for name, bounds in REGIONS.items():
         save(name, sheets['color_system'], bounds)
@@ -103,6 +99,12 @@ def main():
         bounds = REGIONS[f'leaf_{i}']
         leaves.append(leaf_spans(sheets['color_system'].crop(bounds), bounds[0], STAGE_SIZE[1]-bounds[1], terrain))
     (folder / 'leaf_collision.json').write_text(json.dumps(leaves), encoding='utf-8')
+    # The waterfall is drawn procedurally to fit the extended left cliff.
+    try:
+        from tools.make_waterfall import main as make_waterfall
+    except ModuleNotFoundError:
+        from make_waterfall import main as make_waterfall
+    make_waterfall(manifest)
     (folder / 'layout.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
 
 

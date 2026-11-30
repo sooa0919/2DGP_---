@@ -3,6 +3,7 @@ import pico2d
 import json
 
 from .settings import IMAGE_ROOT, SCREEN_WIDTH, SCREEN_HEIGHT
+from .illustrated_level import WATERFALL_FRAMES, WATERFALL_FRAME_TIME
 
 
 class StageArt:
@@ -85,7 +86,7 @@ class StageArt:
     def draw_devices(self, camera_x, camera_y, include_water=True):
         level = self.level
         if level is None:
-            for name in ('water1', 'pool', 'leaf_0', 'leaf_1', 'leaf_2', 'leaf_3',
+            for name in ('waterfall_0', 'pool', 'leaf_0', 'leaf_1', 'leaf_2', 'leaf_3',
                          'lamp_upper', 'door', 'lamp_door', 'ropes', 'elevator', 'lamp_elevator'):
                 self.sprite(name, camera_x, camera_y)
             return
@@ -111,8 +112,10 @@ class StageArt:
 
     def draw_water(self, camera_x, camera_y):
         fall, pool = self.level.water
-        frame = int((fall.animation_time + 1e-9) / .22) % 3 + 1 if fall.has_blue else 1
-        self.sprite(f'water{frame}', camera_x, camera_y, gray=not fall.has_blue,
+        # Gray water is frozen on its first frame; blue water loops seamlessly.
+        frame = (int((fall.animation_time + 1e-9) / WATERFALL_FRAME_TIME) % WATERFALL_FRAMES
+                 if fall.has_blue else 0)
+        self.sprite(f'waterfall_{frame}', camera_x, camera_y, gray=not fall.has_blue,
                     opacity=1.0)
         self.sprite('pool', camera_x, camera_y, gray=not pool.has_blue,
                     opacity=1.0)

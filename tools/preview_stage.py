@@ -9,7 +9,7 @@ import pico2d
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from tools import preview_levels as renderer
 from tools.preview_tutorial import rectangle
-from code.illustrated_level import IllustratedLevel
+from code.illustrated_level import IllustratedLevel, WATERFALL_FRAMES, WATERFALL_FRAME_TIME
 from code.blockout import ForestBlockout
 from code.player import Player
 from code.camera import Camera
@@ -65,17 +65,17 @@ def main():
         level.vines[0].active = False
         level.water[0].has_blue = True
         for i in range(3):
-            level.water[0].animation_time = i * .22
+            level.water[0].animation_time = i * 4 * WATERFALL_FRAME_TIME
             render().save(out / f'water_{i+1}.png')
-        player.x, player.y = 347, 310
+        player.x, player.y = 410, 310
         render().save(out / 'inside_transparent_water.png')
         player.x, player.y = level.spawn[0], level.spawn[1] + player.FOOT_OFFSET
         fall_frames = []
-        for i in range(9):
-            level.water[0].animation_time = (i % 3) * .22
-            fall_frames.append(render())
+        for i in range(WATERFALL_FRAMES * 2):
+            level.water[0].animation_time = (i % WATERFALL_FRAMES) * WATERFALL_FRAME_TIME
+            fall_frames.append(render().crop((0, 0, 864, 648)))
         fall_frames[0].save(out / 'waterfall.gif', append_images=fall_frames[1:],
-                            save_all=True, duration=220, loop=0)
+                            save_all=True, duration=round(WATERFALL_FRAME_TIME * 1000), loop=0)
         player.x = 3520
         player.y = level.elevator.top + player.FOOT_OFFSET
         player.grounded = True

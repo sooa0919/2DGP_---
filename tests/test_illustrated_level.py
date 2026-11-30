@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 import pico2d
 
 from code.color_system import ColorSystem
-from code.illustrated_level import IllustratedLevel
+from code.illustrated_level import IllustratedLevel, WATERFALL_FRAMES, WATERFALL_FRAME_TIME
 from code.player import Player
 from code.stage_art import StageArt
 
@@ -53,34 +53,38 @@ class IllustratedStageTests(unittest.TestCase):
             art = StageArt(self.level)
         with patch.object(art, 'sprite') as draw, patch('pico2d.draw_rectangle'):
             art.draw_devices(0, 0)
-            self.assertEqual(draw.call_args_list[0].args[0], 'water1')
+            self.assertEqual(draw.call_args_list[0].args[0], 'waterfall_0')
             self.assertTrue(draw.call_args_list[0].kwargs['gray'])
             fall.has_blue = True
-            for expected in ('water1', 'water2', 'water3', 'water1'):
+            frames = [f'waterfall_{i}' for i in range(WATERFALL_FRAMES)]
+            for expected in frames + frames[:1]:
                 draw.reset_mock()
                 art.draw_devices(0, 0)
                 self.assertEqual([c.args[0] for c in draw.call_args_list
                                   if c.args[0].startswith('water')], [expected])
                 water_call = [c for c in draw.call_args_list if c.args[0].startswith('water')][-1]
                 self.assertEqual(water_call.args[0], expected)
-                self.level.update(.22, self.player)
+                self.level.update(WATERFALL_FRAME_TIME, self.player)
             fall.has_blue = False
             clock = fall.animation_time
             self.level.update(2, self.player)
             self.assertEqual(fall.animation_time, clock)
             art.draw_devices(0, 0)
             water_call = [c for c in draw.call_args_list if c.args[0].startswith('water')][-1]
-            self.assertEqual(water_call.args[0], 'water1')
+            self.assertEqual(water_call.args[0], 'waterfall_0')
             self.assertTrue(water_call.kwargs['gray'])
 
     def test_water_shape_does_not_block_or_slow_empty_space(self):
         fall = self.level.water[0]
         self.assertFalse(fall.contains_point(200, 300))
-        self.assertTrue(fall.contains_point(345, 300))
+        self.assertTrue(fall.contains_point(410, 300))
+        self.assertTrue(fall.contains_point(400, 740))  # Cap over the cliff.
+        self.assertTrue(fall.contains_point(420, 30))   # Foaming basin.
+        self.assertFalse(fall.contains_point(500, 300))
         self.player.x, self.player.y = 210, 300
         fall.has_blue = True
         self.assertFalse(self.player.in_water)
-        self.player.x = 345
+        self.player.x = 410
         self.assertTrue(self.player.in_water)
         fall.has_blue = False
         self.player.resolve_solid_water(fall)
