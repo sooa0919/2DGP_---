@@ -3,7 +3,7 @@ from .level import Level, Platform
 from .diamond import Diamond
 from .stage_geometry import terrain_collision_rectangles
 from .stage_devices import StageDevice, StageColorSource, LeafPlatform, ShapedWater, Elevator, RisingDoor
-from .gimmicks import Vine
+from .gimmicks import Vine, LiftVine
 from .door_effect import DoorOpeningEffect
 
 
@@ -18,6 +18,7 @@ class IllustratedLevel(Level):
     show_color_messages = False
     starting_blue = False
     jump_speed = 650.0
+    LEAF_SUPPORT = 175  # Underside of the middle leaf mats, where a lift vine meets them.
     step_height = 10
     max_walk_slope = 1.25
 
@@ -47,11 +48,14 @@ class IllustratedLevel(Level):
                        for i, bounds in enumerate(((1510, 143, 1705, 218),
                             (1830, 143, 2030, 218), (2135, 143, 2330, 218),
                             (2395, 553, 2590, 633)))]
-        self.thin_platforms = [p for leaf in self.leaves for p in leaf.platforms()]
         # Green climbing vines bridge the tall sections while retaining the
         # original jump physics. They grow when given green, wither without.
-        self.vines = [Vine(550, 75, 630, 438, 0, '덩굴 1'),
-                      Vine(2320, 73, 2410, 617, 0, '덩굴 2')]
+        self.vines = [Vine(550, 75, 630, 438, 0, '덩굴 1')]
+        # Bright vines under the middle leaf mats push them up and leave them
+        # raised: the way up to the hanging leaves under the great branch.
+        self.lift_vines = [
+            LiftVine(1917, 74, 1957, self.LEAF_SUPPORT, 190, '받침 덩굴 1', self.leaves[1]),
+            LiftVine(2212, 74, 2252, self.LEAF_SUPPORT, 300, '받침 덩굴 2', self.leaves[2])]
         self.droplets = []
         self.upper_lamp = StageDevice(3010, 598, 3120, 718, '윗가지 등불')
         self.door_switch = self.upper_lamp
@@ -67,13 +71,19 @@ class IllustratedLevel(Level):
             self._terrain_columns.setdefault(p.left, []).append(p)
             for col in range(int(p.left) // 128, int(p.right) // 128 + 1):
                 self._bins.setdefault(col, []).append(p)
-        for p in self.thin_platforms:
-            self._terrain_columns.setdefault(p.left, []).append(p)
         self.reset()
 
     @property
     def devices(self):
-        return self.vines + [self.upper_lamp, self.elevator_switch]
+        return self.vines + self.lift_vines + [self.upper_lamp, self.elevator_switch]
+
+    def _place_leaves(self):
+        """Rebuild the one-way leaf spans after a lift vine moved a leaf mat."""
+        self._leaf_offsets = [leaf.offset for leaf in self.leaves]
+        self.thin_platforms = [p for leaf in self.leaves for p in leaf.platforms()]
+        self._leaf_columns = {}
+        for p in self.thin_platforms:
+            self._leaf_columns.setdefault(p.left, []).append(p)
 
     def dynamic_platforms(self):
         result = [self.elevator.platform()]
@@ -104,7 +114,8 @@ class IllustratedLevel(Level):
 
     def terrain_surface(self, x, reference_y, limit=10):
         candidates = []
-        for p in self._terrain_columns.get(int(x // 2) * 2, ()):
+        column = int(x // 2) * 2
+        for p in self._terrain_columns.get(column, []) + getattr(self, '_leaf_columns', {}).get(column, []):
             height = p.surface_y(x)
             if abs(height-reference_y) <= limit + .01:
                 candidates.append((p, height))
@@ -129,14 +140,15 @@ class IllustratedLevel(Level):
             if p.one_way:
                 # A vine end can sit just above the rock it joins. Include
                 # that supporting rock so its narrow side cannot snag a foot.
-                spans.update(q for q in self._terrain_columns.get(int(x // 2)*2, ())
+                spans.update(q for q in self._terrain_columns.get(int(x // 2)*2, [])
                              if not q.one_way and 0 <= height-q.surface_y(x) <= self.step_height)
         return height, spans
 
     def reset(self):
         super().reset()
-        for device in self.devices:
+        for device in self.devices + self.leaves:
             device.reset()
+        self._place_leaves()
         self.elevator.reset()
         self.door_motion.reset()
         self.door_effect.reset()
@@ -148,6 +160,7 @@ class IllustratedLevel(Level):
             source.update(dt)
         for vine in self.vines:
             vine.update(dt)
+        self._lift_leaves(dt, player)
         for water in self.water:
             if water.has_blue:
                 water.animation_time = (water.animation_time + dt) % WATERFALL_PERIOD
@@ -158,6 +171,27 @@ class IllustratedLevel(Level):
             effect_dt = min(dt, self.door_motion.sequence_age - self.door_motion.PAN_DURATION)
         self.door_effect.update(effect_dt, self.door, self.door_motion.opening_started)
         self.complete |= self.at_end(player)
+
+    def _lift_leaves(self, dt, player):
+        for vine in self.lift_vines:
+            vine.update(dt)
+        if [leaf.offset for leaf in self.leaves] == self._leaf_offsets:
+            return
+        for leaf, before in zip(self.leaves, self._leaf_offsets):
+            rise = leaf.offset - before
+            if rise <= 0 or player is None or getattr(player, 'level', None) is not self:
+                continue
+            now, leaf.offset = leaf.offset, before
+            spans = leaf.platforms()
+            leaf.offset = now
+            # Carry a character standing on the rising mat, like the elevator.
+            if player.velocity_y <= 0 and any(
+                    p.left <= player.x < p.right and p not in player.ignored_platforms
+                    and abs(player.bottom - p.surface_y(player.x)) <= 2 for p in spans):
+                player.y += rise
+                player.velocity_y = 0.0
+                player.grounded = True
+        self._place_leaves()
 
     def at_end(self, player):
         return player.grounded and player.x >= self.end_x and player.bottom >= 815

@@ -1,6 +1,7 @@
 """Color-controlled illustrated platforms and their moving elevator."""
 from dataclasses import dataclass
 import json
+from dataclasses import replace
 
 from .level import Platform, Water
 from .stage_geometry import collision_rectangles, terrain_spans
@@ -29,11 +30,27 @@ class StageDevice:
 @dataclass
 class LeafPlatform(StageDevice):
     sprite_index: int = 0
+    offset: float = 0.0  # Raised by a LiftVine; never lowered until reset.
+
+    def reset(self):
+        super().reset()
+        self.offset = 0.0
+
+    def base_platforms(self):
+        cached = getattr(self, '_base', None)
+        if cached is None:
+            path = IMAGE_ROOT / 'background/stage1/leaf_collision.json'
+            rows = json.loads(path.read_text(encoding='utf-8'))[self.sprite_index]
+            cached = self._base = terrain_spans(rows, one_way=True, drop_group=f'leaf_{self.sprite_index}')
+        return cached
 
     def platforms(self):
-        path = IMAGE_ROOT / 'background/stage1/leaf_collision.json'
-        rows = json.loads(path.read_text(encoding='utf-8'))[self.sprite_index]
-        return terrain_spans(rows, one_way=True, drop_group=f'leaf_{self.sprite_index}')
+        if not self.offset:
+            return list(self.base_platforms())
+        dy = self.offset
+        return [replace(p, bottom=p.bottom + dy, top=p.top + dy, left_top=p.left_top + dy,
+                        center_top=p.center_top + dy, right_top=p.right_top + dy)
+                for p in self.base_platforms()]
 
 
 class StageColorSource(StageDevice):

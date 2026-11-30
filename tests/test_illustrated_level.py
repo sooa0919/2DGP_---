@@ -90,6 +90,8 @@ class IllustratedStageTests(unittest.TestCase):
         self.assertTrue(self.player.in_water)
         fall.has_blue = False
         self.player.resolve_solid_water(fall)
+        for _ in range(60):
+            self.player.update(1/120)
         self.assertFalse(fall.overlaps(self.player.left, self.player.bottom, self.player.right, self.player.top))
 
     def test_pond_has_a_recessed_bottom_instead_of_a_hidden_surface_floor(self):
@@ -291,8 +293,11 @@ class IllustratedStageTests(unittest.TestCase):
             art = StageArt(self.level)
         gray, green = art.vine_images['_gray'], art.vine_images['']
         art.draw_vines(0, 0)
-        gray['bud'].draw.assert_called_once()
         gray['stems'][0].clip_draw.assert_not_called()
+        # The dormant sprout is drawn above the shade, with a green rim behind it.
+        art.draw_dormant_vines(0, 0)
+        gray['bud_big'].draw.assert_called_once()
+        green['bud_big'].draw.assert_called_once()
         vine = self.level.vines[0]
         vine.active = True
         self.level.update(vine.GROW_TIME * .5, self.player)
@@ -320,6 +325,70 @@ class IllustratedStageTests(unittest.TestCase):
         self.assertGreater(self.player.x, 3900)
         self.assertTrue(self.player.grounded)
         self.assertAlmostEqual(self.player.bottom, 828, delta=3)
+
+
+    def test_only_one_climbing_vine_remains(self):
+        self.assertEqual([vine.name for vine in self.level.vines], ['덩굴 1'])
+
+    def raise_leaf(self, index, rider=True):
+        vine = self.level.lift_vines[index]
+        leaf = vine.platform
+        if rider:
+            x = (vine.left + vine.right) / 2
+            span = next(p for p in leaf.platforms() if p.left <= x < p.right)
+            self.player.x, self.player.y = x, span.surface_y(x) + self.player.FOOT_OFFSET
+            self.player.grounded = True
+        else:
+            self.player.x, self.player.y = vine.right + 40, vine.bottom + self.player.FOOT_OFFSET
+        self.player.color = 'green'
+        self.assertTrue(self.colors.interact_at(vine.left + 20, vine.bottom + 30, self.level, self.player))
+        return vine, leaf
+
+    def test_lift_vine_carries_its_leaf_mat_and_rider_up(self):
+        vine, leaf = self.raise_leaf(1)
+        start = self.player.bottom
+        self.assertTrue(vine.active)
+        self.assertEqual(leaf.offset, 0)
+        self.tick(vine.GROW_TIME + .2)
+        self.assertEqual(leaf.offset, vine.lift)
+        self.assertTrue(self.player.grounded)
+        self.assertAlmostEqual(self.player.bottom, start + vine.lift, delta=3)
+        raised = [p for p in leaf.platforms()]
+        self.assertTrue(all(p in self.level.collision_platforms() for p in raised))
+
+    def test_raised_leaf_stays_up_after_the_vine_withers(self):
+        vine, leaf = self.raise_leaf(0)
+        self.tick(vine.GROW_TIME + .2)
+        # Riding up, the grown stem right below the feet takes the green back.
+        x = (vine.left + vine.right) / 2
+        self.assertTrue(self.colors.interact_at(x, self.player.bottom - 40, self.level, self.player))
+        self.assertFalse(vine.active)
+        self.tick(vine.GROW_TIME + .2)
+        self.assertEqual(vine.growth, 0)
+        self.assertEqual(leaf.offset, vine.lift)
+        self.level.reset()
+        self.assertEqual(leaf.offset, 0)
+
+    def test_lift_vine_is_bright_and_has_nothing_to_climb(self):
+        vine, _ = self.raise_leaf(1, rider=False)
+        self.tick(vine.GROW_TIME + .2)
+        x = (vine.left + vine.right) / 2
+        # Only the carried mat is solid above the stem; no climbing leaves.
+        supports = [p for p in self.level.collision_platforms()
+                    if p.one_way and p.left <= x < p.right and vine.bottom < p.top < vine.full_height - 40]
+        self.assertEqual(supports, [])
+        self.assertFalse(hasattr(vine, 'leaves'))
+
+    def test_raised_mats_lead_up_to_the_hanging_leaves_under_the_branch(self):
+        for vine in self.level.lift_vines:
+            vine.active = True
+        self.level._lift_leaves(5, None)
+        low, high = (vine.platform for vine in self.level.lift_vines)
+        top = lambda leaf: max(p.top for p in leaf.platforms())
+        jump = self.level.jump_speed ** 2 / (2 * self.player.GRAVITY)
+        self.assertLess(top(high) - top(low), jump - 20)
+        upper = min(p.top for p in self.level.leaves[3].platforms())
+        self.assertLess(upper - top(high), jump - 20)
 
 
 if __name__ == '__main__':

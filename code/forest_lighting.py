@@ -52,7 +52,7 @@ class ForestLighting:
                       'yellow' if switch.active else 'neutral', 145 if switch.active else 95,
                       .55+.045*math.sin(time*1.9+i) if switch.active else .10,
                       camera_x, camera_y)
-        for vine in level.vines:
+        for vine in level.vines + getattr(level, 'lift_vines', []):
             if vine.active:
                 self.glow((vine.left+vine.stem_right)/2, vine.bottom+25, 'green', 100, .28,
                           camera_x, camera_y)

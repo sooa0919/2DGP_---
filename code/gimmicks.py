@@ -61,6 +61,64 @@ class Vine:
 
 
 @dataclass
+class LiftVine:
+    """A bright vine that grows under a leaf platform and pushes it up.
+
+    It has no climbing leaves. The platform keeps the highest point it was
+    pushed to, so it stays raised after the vine withers.
+    """
+    left: float
+    bottom: float  # Ground under the stem.
+    right: float
+    support: float  # Where the stem meets the platform before any lift.
+    lift: float  # How far it can raise the platform.
+    name: str
+    platform: object = None  # The LeafPlatform it carries (has `offset`).
+    active: bool = False
+    animation_time: float = 0.0
+    required_color: str = 'green'
+    unlock_stage: int = 0
+    growth: float = 0.0
+
+    GROW_TIME = 1.8
+    BUD_HEIGHT = 70  # Clickable height of the dormant sprout.
+
+    @property
+    def stored_color(self):
+        return self.required_color if self.active else None
+
+    @property
+    def stem_right(self):
+        return self.right
+
+    @property
+    def full_height(self):
+        return self.support + self.lift
+
+    @property
+    def reach(self):
+        g = self.growth
+        eased = g * g * (3 - 2 * g)  # Smooth start and stop, so a rider is carried gently.
+        return self.bottom + (self.full_height - self.bottom) * eased
+
+    @property
+    def top(self):
+        return max(self.bottom + self.BUD_HEIGHT, self.reach)
+
+    def reset(self):
+        self.active = False
+        self.animation_time = 0.0
+        self.growth = 0.0
+
+    def update(self, dt):
+        step = max(0.0, dt) / self.GROW_TIME
+        self.growth = min(1.0, self.growth + step) if self.active else max(0.0, self.growth - step)
+        if self.platform is not None:
+            pushed = max(0.0, min(self.lift, self.reach - self.support))
+            self.platform.offset = max(self.platform.offset, pushed)
+
+
+@dataclass
 class Lamp:
     left: float
     bottom: float

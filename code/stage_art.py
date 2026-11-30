@@ -28,12 +28,20 @@ class StageArt:
         self.sprites['door_on'] = pico2d.load_image(str(folder / 'door_on.png'))
         self.layout['door_on'] = self.layout['door']
         # Illustrated vines (tools/make_vines.py): a stem per vine, leaf pads, bud.
+        self.time = 0.0  # Set by the owner each frame; drives the dormant-sprout pulse.
+        self.vine_mote = pico2d.load_image(str(folder / 'vine_mote.png'))
         self.vine_art = json.loads((folder / 'vine_art.json').read_text(encoding='utf-8'))
         count = len(getattr(level, 'vines', []))
+        lifts = len(getattr(level, 'lift_vines', []))
         self.vine_images = {suffix: {
             'stems': [pico2d.load_image(str(folder / f'vine_stem_{i}{suffix}.png')) for i in range(count)],
             'pad': pico2d.load_image(str(folder / f'vine_pad{suffix}.png')),
             'bud': pico2d.load_image(str(folder / f'vine_bud{suffix}.png')),
+            'bud_big': pico2d.load_image(str(folder / f'vine_bud_big{suffix}.png')),
+            'lift_stems': [pico2d.load_image(str(folder / f'lift_stem_{i}{suffix}.png')) for i in range(lifts)],
+            'lift_bud': pico2d.load_image(str(folder / f'lift_bud{suffix}.png')),
+            'lift_bud_big': pico2d.load_image(str(folder / f'lift_bud_big{suffix}.png')),
+            'crown': pico2d.load_image(str(folder / f'lift_crown{suffix}.png')),
         } for suffix in ('', '_gray')}
 
     def sprite(self, name, camera_x, camera_y, gray=False, offset=0, trim_bottom=None, opacity=1.0, trim_top=None):
@@ -100,8 +108,9 @@ class StageArt:
             return
         if include_water:
             self.draw_water(camera_x, camera_y)
+        self.draw_lift_vines(camera_x, camera_y)
         for i, leaf in enumerate(level.leaves):
-            self.sprite(f'leaf_{i}', camera_x, camera_y, gray=not self.colored)
+            self.sprite(f'leaf_{i}', camera_x, camera_y, gray=not self.colored, offset=leaf.offset)
         self.draw_vines(camera_x, camera_y)
         for source in level.color_sources:
             if getattr(source, 'sprite_name', None) and source.sprite_name != 'source_ceiling':
@@ -147,8 +156,7 @@ class StageArt:
             images = self.vine_images['' if vine.active or self.colored else '_gray']
             x = cx - camera_x
             if vine.growth <= 0:
-                images['bud'].draw(x, vine.bottom - 1 + bud_h / 2 - camera_y, bud_w, bud_h)
-                continue
+                continue  # Drawn by draw_dormant_vines, above the forest shade.
             reach = vine.reach
             stem = images['stems'][index]
             shown = min(stem.h, round(art['below'] + reach - vine.bottom))
@@ -169,3 +177,60 @@ class StageArt:
                 tip.opacify(min(1.0, (1 - vine.growth) * 4))
                 tip.draw(x + 3, reach - 8 + bud_h / 2 - camera_y, bud_w, bud_h)
                 tip.opacify(1.0)
+
+    def draw_dormant_vines(self, camera_x, camera_y):
+        """Dormant sprouts sit above the forest shade so they read as objects."""
+        if self.level is None:
+            return
+        groups = (('bud_big', getattr(self.level, 'vines', []), 0),
+                  ('lift_bud_big', getattr(self.level, 'lift_vines', []), 7))
+        for name, vines, seed in groups:
+            for index, vine in enumerate(vines):
+                cx = (vine.left + vine.stem_right) / 2
+                if vine.growth > 0 or cx + 80 < camera_x or cx - 80 > camera_x + SCREEN_WIDTH:
+                    continue
+                self.draw_dormant(name, cx - camera_x, vine.bottom - camera_y, seed + index)
+
+    def draw_dormant(self, name, x, ground_y, seed):
+        """A gray sprout with a breathing green rim and rising sparks: it wants green."""
+        import math
+        w, h = self.vine_art['bud_big']
+        pulse = .5 + .5 * math.sin(self.time * 2.6 + seed * 1.3)
+        green, gray = self.vine_images[''][name], self.vine_images['_gray' if not self.colored else ''][name]
+        scale = 1.2 + .08 * pulse
+        green.opacify(.6 + .4 * pulse)
+        green.draw(x, ground_y - 5 + h * scale / 2, w * scale, h * scale)
+        green.opacify(1.0)
+        gray.draw(x, ground_y - 2 + h / 2, w, h)
+        for k in range(4):
+            # Sparks drift up and fade, staggered.
+            t = (self.time * .5 + k / 4 + seed * .17) % 1
+            mx = x + math.sin(t * 6.3 + k * 2.1 + seed) * 14 + (k - 1.5) * 7
+            self.vine_mote.opacify(math.sin(math.pi * t))
+            size = 12 + 6 * (1 - t)
+            self.vine_mote.draw(mx, ground_y + 20 + t * 80, size, size)
+        self.vine_mote.opacify(1.0)
+
+    def draw_lift_vines(self, camera_x, camera_y):
+        """Bright vines under the leaf mats: a braid that carries a cradle of leaves."""
+        art = self.vine_art
+        crown_w, crown_h = art['crown']
+        for index, vine in enumerate(getattr(self.level, 'lift_vines', [])):
+            cx = (vine.left + vine.right) / 2
+            if cx + 80 < camera_x or cx - 80 > camera_x + SCREEN_WIDTH:
+                continue
+            images = self.vine_images['' if vine.active or self.colored else '_gray']
+            x = cx - camera_x
+            if vine.growth <= 0:
+                continue  # Drawn by draw_dormant_vines, above the forest shade.
+            reach = vine.reach
+            stem = images['lift_stems'][index]
+            shown = min(stem.h, round(art['below'] + reach - vine.bottom))
+            stem.clip_draw(0, 0, stem.w, shown, x,
+                           vine.bottom - art['below'] + shown / 2 - camera_y, stem.w, shown)
+            # The cradle opens as the stem rises and holds the mat from below.
+            scale = self.pop((reach - vine.bottom) / 60)
+            if scale > 0:
+                w, h = crown_w * scale, crown_h * scale
+                y = reach + (crown_h / 2 - art['crown_join']) * scale
+                images['crown'].draw(x, y - camera_y, w, h)

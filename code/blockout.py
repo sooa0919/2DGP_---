@@ -55,6 +55,7 @@ class ForestBlockout:
         height = max(SCREEN_HEIGHT, self.level.height)
         width = round(height * SCREEN_WIDTH / SCREEN_HEIGHT)
         self.stage.colored = self.colored
+        self.stage.time = self.time
         self.leaves.colored = self.colored
         for layer, rate in zip(self.color_layers if self.colored else self.layers, self.scroll_rates):
             offset = round(camera_x * rate) % width
@@ -79,6 +80,7 @@ class ForestBlockout:
         self.door_effect.draw(self.level.door_effect, camera_x, camera_y)
         self.lighting.draw(self.level, camera_x, camera_y, self.time,
                            colored=self.colored)
+        self.stage.draw_dormant_vines(camera_x, camera_y)
         if player is not None and not player.in_water:
             # Keep the character out from under the forest shade so it stays
             # bright, with the grass right at its feet still in front.
