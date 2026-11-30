@@ -1,8 +1,10 @@
 """Color-controlled illustrated platforms and their moving elevator."""
 from dataclasses import dataclass
+import json
 
 from .level import Platform, Water
-from .stage_geometry import collision_rectangles
+from .stage_geometry import collision_rectangles, terrain_spans
+from .settings import IMAGE_ROOT
 
 
 @dataclass
@@ -24,12 +26,14 @@ class StageDevice:
         self.active = False
 
 
+@dataclass
 class LeafPlatform(StageDevice):
-    def platform(self):
-        # Lower the thin collision strip 16px into the hanging foliage so the
-        # ground-level platforms can be cleared by the normal 120px jump.
-        top = self.top - 32
-        return Platform(self.left + 8, top - 8, self.right - 8, top, one_way=True)
+    sprite_index: int = 0
+
+    def platforms(self):
+        path = IMAGE_ROOT / 'background/stage1/leaf_collision.json'
+        rows = json.loads(path.read_text(encoding='utf-8'))[self.sprite_index]
+        return terrain_spans(rows, one_way=True, drop_group=f'leaf_{self.sprite_index}')
 
 
 class StageColorSource(StageDevice):

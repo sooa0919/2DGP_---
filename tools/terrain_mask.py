@@ -7,6 +7,13 @@ def solid_mask(terrain):
     # Thin grass tips, hanging decorative vines and detached color-source
     # ornaments are not physical floors or walls.
     alpha = terrain.getchannel('A').point(lambda a: 255 if a >= 160 else 0)
+    # The black wash below the stepping stones depicts abyss depth, not rock.
+    # Restrict this interpretation to that illustrated region; never repaint it.
+    rgba = np.asarray(terrain)
+    physical = np.array(alpha)
+    black = rgba[:, :, :3].max(axis=2) <= 8
+    physical[-160:, 850:1540][black[-160:, 850:1540]] = 0
+    alpha = Image.fromarray(physical)
     alpha = alpha.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.MaxFilter(9))
     pixels = np.asarray(alpha) > 0
     parent, runs = [], []
@@ -41,6 +48,23 @@ def solid_mask(terrain):
         if areas[root(i)] >= 4096:
             result[y, left:right] = 255
     return Image.fromarray(result)
+
+
+def leaf_spans(sprite, left, top, terrain=None):
+    """A thin one-way surface following the upper edge, without hanging leaves."""
+    alpha = sprite.getchannel('A').point(lambda a: 255 if a >= 160 else 0)
+    alpha = alpha.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
+    pixels = np.asarray(alpha) > 0
+    terrain_alpha = np.asarray(terrain.getchannel('A')) if terrain is not None else None
+    rows = []
+    for x in range((-left) % 2, sprite.width-1, 2):
+        column = np.flatnonzero(pixels[:, x+1])
+        if len(column):
+            surface = top-int(column[0])
+            if terrain_alpha is not None and terrain_alpha[terrain.height-surface, left+x+1] >= 160:
+                continue  # The tile is drawn in front of the hidden end of this vine.
+            rows.append([left+x, surface-8, left+x+2, surface])
+    return rows
 
 
 def spans(mask, step=2):

@@ -11,6 +11,7 @@ class TerrainSpan(Platform):
     left_top: float = 0
     center_top: float = 0
     right_top: float = 0
+    drop_group: str = ''
 
     def surface_y(self, x):
         middle = (self.left + self.right) / 2
@@ -60,7 +61,7 @@ def terrain_collision_rectangles():
     return terrain_spans(rows)
 
 
-def terrain_spans(rows):
+def terrain_spans(rows, one_way=False, drop_group=''):
     columns = {}
     for row in rows:
         columns.setdefault(row[0], []).append(row)
@@ -69,7 +70,8 @@ def terrain_spans(rows):
         left, bottom, right, top = row
         neighbors = columns.get(left-2 if side < 0 else right, ())
         candidates = [other for other in neighbors
-                      if abs(other[3]-top) <= 8 and min(top, other[3])-max(bottom, other[1]) >= 8]
+                      if abs(other[3]-top) <= 8
+                      and (one_way or min(top, other[3])-max(bottom, other[1]) >= 8)]
         if not candidates:
             return float(top)
         neighbor = min(candidates, key=lambda other: abs(other[3]-top))
@@ -79,5 +81,5 @@ def terrain_spans(rows):
     for row in rows:
         left, bottom, right, top = row
         ly, ry = edge(row, -1), edge(row, 1)
-        result.append(TerrainSpan(left, bottom, right, max(top, ly, ry), False, ly, top, ry))
+        result.append(TerrainSpan(left, bottom, right, max(top, ly, ry), one_way, ly, top, ry, drop_group))
     return result

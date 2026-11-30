@@ -12,7 +12,7 @@ class IllustratedLevel(Level):
     gimmicks_enabled = True
     show_color_messages = False
     starting_blue = False
-    jump_speed = 600.0
+    jump_speed = 650.0
     step_height = 10
     max_walk_slope = 1.25
 
@@ -35,11 +35,11 @@ class IllustratedLevel(Level):
         pool = ((2490, 66), (2535, 68), (2590, 66), (2665, 69),
                 (2655, 47), (2615, 35), (2570, 34), (2520, 43))
         self.water = [ShapedWater(fall, True), ShapedWater(pool)]
-        self.leaves = [LeafPlatform(*bounds, f'덩굴 발판 {i + 1}', required_color='green')
+        self.leaves = [LeafPlatform(*bounds, f'덩굴 발판 {i + 1}', required_color='green', sprite_index=i)
                        for i, bounds in enumerate(((1510, 143, 1705, 218),
                             (1830, 143, 2030, 218), (2135, 143, 2330, 218),
                             (2395, 553, 2590, 633)))]
-        self.thin_platforms = [leaf.platform() for leaf in self.leaves]
+        self.thin_platforms = [p for leaf in self.leaves for p in leaf.platforms()]
         # Temporary green climbing devices bridge the tall sections while
         # retaining the original jump physics. Their art is deliberately simple.
         self.vines = [Vine(550, 75, 630, 438, 0, '임시 덩굴 1'),
@@ -59,6 +59,8 @@ class IllustratedLevel(Level):
             self._terrain_columns.setdefault(p.left, []).append(p)
             for col in range(int(p.left) // 128, int(p.right) // 128 + 1):
                 self._bins.setdefault(col, []).append(p)
+        for p in self.thin_platforms:
+            self._terrain_columns.setdefault(p.left, []).append(p)
         self.reset()
 
     @property
@@ -115,6 +117,11 @@ class IllustratedLevel(Level):
                 return None, spans
             height = next_height
             spans.add(p)
+            if p.one_way:
+                # A vine end can sit just above the rock it joins. Include
+                # that supporting rock so its narrow side cannot snag a foot.
+                spans.update(q for q in self._terrain_columns.get(int(x // 2)*2, ())
+                             if not q.one_way and 0 <= height-q.surface_y(x) <= self.step_height)
         return height, spans
 
     def reset(self):

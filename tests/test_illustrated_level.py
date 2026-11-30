@@ -133,7 +133,7 @@ class IllustratedStageTests(unittest.TestCase):
 
     def test_horizontal_vines_are_always_one_way_platforms(self):
         leaf = self.level.leaves[0]
-        platform = leaf.platform()
+        platform = next(p for p in leaf.platforms() if p.left <= (leaf.left+leaf.right)/2 < p.right)
         self.assertIn(platform, self.level.collision_platforms())
         self.assertIn(platform, self.level.collision_platforms_near(leaf.left, leaf.right))
         self.assertNotIn(leaf, self.level.devices)
@@ -143,7 +143,7 @@ class IllustratedStageTests(unittest.TestCase):
         self.player.velocity_y = self.player.JUMP_SPEED
         self.tick(.8)
         self.assertTrue(self.player.grounded)
-        self.assertAlmostEqual(self.player.bottom, platform.top)
+        self.assertAlmostEqual(self.player.bottom, platform.surface_y(self.player.x))
         self.player.drop_through()
         self.tick(.7)
         self.assertLess(self.player.bottom, platform.bottom)
@@ -163,7 +163,7 @@ class IllustratedStageTests(unittest.TestCase):
             for leaf in self.level.leaves[:3]:
                 with self.subTest(fps=fps, platform=leaf.name):
                     self.player.enter_level(self.level)
-                    platform = leaf.platform()
+                    platform = next(p for p in leaf.platforms() if p.left <= (leaf.left+leaf.right)/2 < p.right)
                     self.player.x = (platform.left + platform.right) / 2
                     self.player.y = 110 + self.player.FOOT_OFFSET
                     self.player.grounded = False
@@ -180,7 +180,7 @@ class IllustratedStageTests(unittest.TestCase):
                         self.player.update(1 / fps)
                         self.level.update(1 / fps, self.player)
                     self.assertTrue(self.player.grounded)
-                    self.assertAlmostEqual(self.player.bottom, platform.top)
+                    self.assertAlmostEqual(self.player.bottom, platform.surface_y(self.player.x))
                     self.player.drop_through()
                     for _ in range(fps):
                         self.player.update(1 / fps)
@@ -241,7 +241,7 @@ class IllustratedStageTests(unittest.TestCase):
         self.assertLess(self.player.x, 315)
 
     def test_slightly_higher_jump_and_temporary_green_climbing_platforms(self):
-        self.assertEqual(self.level.jump_speed, 600)
+        self.assertEqual(self.level.jump_speed, 650)
         vine = self.level.vines[0]
         self.player.x, self.player.y = 570, 78 + self.player.FOOT_OFFSET
         self.player.color = 'green'
@@ -254,8 +254,7 @@ class IllustratedStageTests(unittest.TestCase):
         for _ in range(120):
             self.tick(1/120)
             highest = max(highest, self.player.bottom)
-        self.assertGreater(highest, 190)
-        self.assertLessEqual(highest, 200)
+        self.assertAlmostEqual(highest, 78 + 650**2/(2*self.player.GRAVITY), delta=1)
         self.assertTrue(self.player.grounded)
         self.assertAlmostEqual(self.player.bottom, vine.leaves()[0].top, delta=1)
 

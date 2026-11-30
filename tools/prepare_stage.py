@@ -92,12 +92,17 @@ def main():
     empty_source.paste(stage.crop(ceiling_bounds), ceiling_bounds[:2], source_mask)
     empty_source.crop((3072, 0, 4096, 1008)).save(folder / 'stage_color_3_empty.png')
     try:
-        from tools.terrain_mask import solid_mask, spans
+        from tools.terrain_mask import solid_mask, spans, leaf_spans
     except ModuleNotFoundError:
-        from terrain_mask import solid_mask, spans
+        from terrain_mask import solid_mask, spans, leaf_spans
     mask = solid_mask(terrain)
     (folder / 'terrain_collision.json').write_text(json.dumps(spans(mask)), encoding='utf-8')
     mask.save(folder / 'terrain_collision_mask.png')
+    leaves = []
+    for i in range(4):
+        bounds = REGIONS[f'leaf_{i}']
+        leaves.append(leaf_spans(sheets['color_system'].crop(bounds), bounds[0], STAGE_SIZE[1]-bounds[1], terrain))
+    (folder / 'leaf_collision.json').write_text(json.dumps(leaves), encoding='utf-8')
     (folder / 'layout.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
 
 

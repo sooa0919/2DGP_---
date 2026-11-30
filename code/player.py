@@ -121,10 +121,13 @@ class Player:
     def drop_platforms(self):
         if self.level is None or not self.grounded:
             return []
-        return [p for p in self.level.collision_platforms()
-                if p.one_way and abs(self.bottom - p.top) < .1
-                and self.x + self.FOOT_HALF_WIDTH > p.left
-                and self.x - self.FOOT_HALF_WIDTH < p.right]
+        platforms = self.level.collision_platforms()
+        supports = [p for p in platforms if p.one_way
+                    and abs(self.bottom - (p.surface_y(self.x) if hasattr(p, 'surface_y') else p.top)) < .1
+                    and (p.left <= self.x < p.right if hasattr(p, 'surface_y') else
+                         self.x + self.FOOT_HALF_WIDTH > p.left and self.x - self.FOOT_HALF_WIDTH < p.right)]
+        groups = {p.drop_group for p in supports if getattr(p, 'drop_group', '')}
+        return [p for p in platforms if p in supports or getattr(p, 'drop_group', None) in groups]
 
     def drop_through(self):
         supports = self.drop_platforms
