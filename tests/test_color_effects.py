@@ -110,11 +110,18 @@ class ColorFeedbackTests(unittest.TestCase):
         sounds['color_take'].set_volume.assert_called_with(round(40 * MusicManager.COLOR_GAIN * 128 / 100))
 
 
-    def test_color_cues_are_short(self):
+    def test_color_cues_are_short_and_stay_above_the_bgm_band(self):
         import wave
+        import numpy as np
         for path in MusicManager.COLOR_SOUNDS.values():
             with wave.open(str(path)) as cue:
                 self.assertLessEqual(cue.getnframes() / cue.getframerate(), .6)
+                data = np.frombuffer(cue.readframes(cue.getnframes()), dtype='<i2').astype(float)
+                rate = cue.getframerate()
+            power = np.abs(np.fft.rfft(data.reshape(-1, 2).mean(axis=1))) ** 2
+            freqs = np.fft.rfftfreq(len(data) // 2, 1 / rate)
+            # The stage BGM sits almost entirely in 150-1200 Hz.
+            self.assertLess(power[freqs < 1200].sum() / power.sum(), .05)
 
 
 if __name__ == '__main__':

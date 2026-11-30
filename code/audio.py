@@ -14,14 +14,14 @@ class MusicManager:
     # A soft rush of air as the cape lifts, over a push-off from the grass.
     JUMP_PATH = ROOT / 'sound/sound/ui_sound/400 Sounds Pack/Other/whoosh_1.wav'
     JUMP_GAIN = .3
-    # Short glass-bell arpeggios in the BGM's D modal colour
-    # (tools/make_color_sounds.py): rising when color is drawn in, falling
-    # when it is given out or switched.
+    # Short sparkles pitched above the BGM's 150-1200 Hz band so they stay
+    # audible (tools/make_color_sounds.py): rising into a ting when color is
+    # drawn in, a ting scattering outward when it is given or switched.
     COLOR_SOUNDS = {'take': ROOT / 'sound/sound/color/color_take.wav',
                     'give': ROOT / 'sound/sound/color/color_give.wav'}
     COLOR_KINDS = {'extract': 'take', 'reclaim': 'take',
                    'deposit': 'give', 'give': 'give', 'switch': 'give'}
-    COLOR_GAIN = .55
+    COLOR_GAIN = .45
     TRACKS = {
         'title': ROOT / 'sound/sound/title_bgm/placidplace-fantasy-lucid-forestpart-two-49992.mp3',
         'tutorial': ROOT / 'sound/sound/bgm/stage_1.mp3',

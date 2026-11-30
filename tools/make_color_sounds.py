@@ -1,10 +1,12 @@
-"""Synthesize short, glassy bell cues for taking and giving color.
+"""Synthesize short, sparkling cues for taking and giving color.
 
-The stage BGM centres on D (a D minor / dorian colour), so the cues use only
-D, E and A: an open, third-less sound that sits inside the music without
-sounding major or minor. Each cue is about half a second long.
+The stage BGM keeps almost all of its energy between 150 and 1200 Hz, so
+cues in that range drown. These cues live above it (about 1.5-7 kHz): an
+airy swish made of a sweeping cloud of partials, plus crystal glints. The
+glints use D, E and A, the BGM's modal colour, two to three octaves up.
 """
 from pathlib import Path
+import random
 import wave
 
 import numpy as np
@@ -12,77 +14,87 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 FOLDER = ROOT / 'sound/sound/color'
 RATE = 44100
-LENGTH = .55
+LENGTH = .45
 
-A4, D5, E5, A5, D6, E6, A6 = 440.0, 587.33, 659.26, 880.0, 1174.66, 1318.51, 1760.0
-# Inharmonic partials give a celesta / glass-bell timbre.
-PARTIALS = ((1.0, 1.0, 1.0), (2.0, .32, 1.6), (2.76, .22, 2.4), (5.4, .08, 4.0))
+D7, E7, A7, D8, E8 = 2349.32, 2637.02, 3520.0, 4698.64, 5274.04
+GLINT_NOTES = (D7, E7, A7, D8, E8)
 
 
-def bell(frequency, start, amplitude, decay=.28, pan=0.0):
-    t = np.arange(int(LENGTH * RATE)) / RATE - start
+def timeline():
+    return np.arange(int(LENGTH * RATE)) / RATE
+
+
+def swish(start_hz, end_hz, envelope, amplitude, seed):
+    """Breathy band of sound whose centre glides from start_hz to end_hz."""
+    rng = np.random.default_rng(seed)
+    t = timeline()
+    progress = t / LENGTH
+    centre = start_hz * (end_hz / start_hz) ** progress
+    out = np.zeros((len(t), 2))
+    for _ in range(48):
+        spread = 2 ** rng.uniform(-.45, .45)
+        phase = np.cumsum(2 * np.pi * centre * spread / RATE) + rng.uniform(0, 2 * np.pi)
+        wobble = 1 + .35 * np.sin(2 * np.pi * rng.uniform(8, 20) * t + rng.uniform(0, 6))
+        tone = np.sin(phase) * wobble
+        pan = rng.uniform(-.6, .6)
+        out[:, 0] += tone * (1 - pan)
+        out[:, 1] += tone * (1 + pan)
+    return out / 48 * envelope[:, None] * amplitude
+
+
+def glint(frequency, start, amplitude, pan, decay=.05):
+    t = timeline() - start
     alive = t >= 0
     t = np.where(alive, t, 0)
-    tone = np.zeros_like(t)
-    for ratio, gain, speed in PARTIALS:
-        tone += gain * np.sin(2 * np.pi * frequency * ratio * t) * np.exp(-t * speed / decay)
-    attack = np.clip(t / .004, 0, 1)  # Click-free onset.
-    tone *= attack * alive * amplitude
-    left, right = tone * (1 - pan) / 2 ** .5, tone * (1 + pan) / 2 ** .5
-    return np.stack([left, right], axis=1)
+    tone = (np.sin(2 * np.pi * frequency * t) + .35 * np.sin(2 * np.pi * frequency * 2.01 * t)
+            * np.exp(-t / (decay * .5)))
+    tone *= np.exp(-t / decay) * np.clip(t / .002, 0, 1) * alive * amplitude
+    return np.stack([tone * (1 - pan), tone * (1 + pan)], axis=1)
 
 
-def shimmer(start, end, rising=True, amplitude=.12):
-    """A soft, high glistening band that swells into (or out of) the notes."""
-    t = np.arange(int(LENGTH * RATE)) / RATE
-    window = np.clip((t - start) / (end - start), 0, 1)
-    envelope = np.sin(np.pi * window) ** 2 * ((t >= start) & (t <= end))
-    envelope *= window if rising else 1 - window
-    tone = sum(np.sin(2 * np.pi * f * t + phase) for f, phase in ((D6 * 2, 0), (E6 * 2, 1.3), (A6 * 1.5, 2.1)))
-    tremolo = .6 + .4 * np.sin(2 * np.pi * 23 * t)
-    mono = tone * tremolo * envelope * amplitude / 3
-    return np.stack([mono * .8, mono], axis=1)
-
-
-def reverb(signal, mix=.28):
-    """Small Schroeder reverb for an airy, forest-glade tail."""
-    out = np.zeros_like(signal)
-    for delay, feedback in ((1116, .62), (1188, .6), (1277, .58), (1356, .56)):
-        comb = signal.copy()
-        for i in range(delay, len(comb)):
-            comb[i] += feedback * comb[i - delay]
-        out += comb / 4
-    for delay, gain in ((225, .5), (556, .5)):
-        allpass = np.zeros_like(out)
-        for i in range(len(out)):
-            delayed = allpass[i - delay] if i >= delay else 0
-            source = out[i - delay] if i >= delay else 0
-            allpass[i] = -gain * out[i] + source + gain * delayed
-        out = allpass
-    return signal * (1 - mix) + out * mix
+def echo(signal, mix=.22):
+    """A few short, airy reflections so the sparkle does not sound dry."""
+    out = signal.copy()
+    for delay, gain, swap in ((.031, .45, True), (.053, .32, False), (.089, .22, True)):
+        n = int(delay * RATE)
+        tail = signal[:-n] * gain
+        if swap:
+            tail = tail[:, ::-1]
+        out[n:] += tail * mix / .45
+    return out
 
 
 def finish(signal):
-    t = np.arange(len(signal)) / RATE
-    fade = np.clip((LENGTH - t) / .12, 0, 1)[:, None]  # Gentle tail cut.
+    t = timeline()
+    fade = np.clip((LENGTH - t) / .08, 0, 1)[:, None]
     signal = signal * fade
-    return signal / np.abs(signal).max() * .7
+    return signal / np.abs(signal).max() * .8
 
 
 def take():
-    """Rising arpeggio swelling toward the character."""
-    notes = ((A4, 0.0, .55, -.3), (D5, .055, .7, -.1), (E5, .11, .85, .1), (A5, .165, 1.0, .3))
-    signal = sum(bell(f, s, a, pan=p) for f, s, a, p in notes)
-    signal += shimmer(0.0, .2, rising=True)
-    return finish(reverb(signal))
+    """Rising swish; glints gather faster and land on a bright ting."""
+    t = timeline()
+    swell = np.clip(t / .3, 0, 1) ** 1.5 * np.clip((.42 - t) / .1, 0, 1)
+    signal = swish(1500, 6000, swell, .9, seed=1)
+    rng = random.Random(4)
+    times = [.3 * (1 - (1 - k / 9) ** 1.6) for k in range(9)]  # Accelerating.
+    for k, start in enumerate(times):
+        signal += glint(rng.choice(GLINT_NOTES[:4]), start, .25 + .4 * k / 8, rng.uniform(-.7, .7))
+    signal += glint(D8, .31, 1.0, 0, decay=.09) + glint(A7, .31, .5, .2, decay=.08)
+    return finish(echo(signal))
 
 
 def give():
-    """Falling arpeggio, as if color is released outward."""
-    notes = ((A5, 0.0, 1.0, .3), (E5, .05, .8, .1), (D5, .1, .7, -.1), (A4, .16, .6, -.3))
-    signal = sum(bell(f, s, a, pan=p, decay=.32) for f, s, a, p in notes)
-    signal += shimmer(0.0, .22, rising=False, amplitude=.14)
-    return finish(reverb(signal))
+    """A bright ting first, then glints scatter while the swish falls away."""
+    t = timeline()
+    fall = np.clip(t / .02, 0, 1) * np.clip(1 - t / .36, 0, 1) ** 1.3
+    signal = swish(6000, 1600, fall, .8, seed=2)
+    signal += glint(D8, 0.0, 1.0, 0, decay=.09) + glint(A7, .0, .5, -.2, decay=.08)
+    rng = random.Random(9)
+    for k in range(8):
+        start = .04 + .3 * (k / 8) ** 1.3  # Spreading out.
+        signal += glint(rng.choice(GLINT_NOTES), start, .55 - .45 * k / 8, rng.uniform(-.8, .8))
+    return finish(echo(signal))
 
 
 def save(signal, name):
