@@ -1,9 +1,12 @@
-"""Synthesize the sound of a vine growing (and, reversed, withering).
+"""Build the sound of a vine growing (and, reversed, withering) from grass.
 
-Like the color cues it stays above the BGM's 150-1200 Hz band: a leafy
-rustle that thickens as the vine climbs, woody creaks of the stem
-stretching, a soft rising glide, and small plinks as leaves pop open.
-Played backwards it becomes the withering sound.
+The vine should sound like grass and leaves brushing as it pushes up, not
+like a tone. Short grass rustles from the footstep pack are layered in a
+quick, overlapping run that is densest while the vine shoots up and
+thins out as it settles, each one pitched and panned a little
+differently, over a soft bed of leafy noise. Low frequencies are trimmed
+so the rustle sits above the BGM's 150-1200 Hz band. Played backwards it
+becomes the withering sound.
 """
 from pathlib import Path
 import wave
@@ -12,82 +15,85 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 FOLDER = ROOT / 'sound/sound/vine'
+GRASS = [ROOT / f'sound/sound/ui_sound/400 Sounds Pack/Footsteps/digital/digital_footstep_grass_{i}.wav'
+         for i in range(1, 5)]
 RATE = 44100
 
-D7, E7, A7, D8 = 2349.32, 2637.02, 3520.0, 4698.64
-A6 = 1760.0
+
+def load(path):
+    with wave.open(str(path)) as source:
+        data = np.frombuffer(source.readframes(source.getnframes()), '<i2').astype(float) / 32768
+        if source.getnchannels() == 2:
+            data = data.reshape(-1, 2).mean(axis=1)
+    return data
+
+
+def highpass(signal, cutoff):
+    """One-pole high-pass: keeps the crisp leafy part, drops the thump."""
+    a = 1 / (1 + 2 * np.pi * cutoff / RATE)
+    out = np.zeros_like(signal)
+    prev_x = prev_y = 0.0
+    for i, x in enumerate(signal):
+        prev_y = a * (prev_y + x - prev_x)
+        prev_x = x
+        out[i] = prev_y
+    return out
+
+
+def repitch(sample, ratio):
+    positions = np.arange(0, len(sample) - 1, ratio)
+    return np.interp(positions, np.arange(len(sample)), sample)
 
 
 def stereo(mono, pan):
     return np.stack([mono * (1 - pan), mono * (1 + pan)], axis=1)
 
 
-def rustle(t, length, rng):
-    """Short grains of bright noise, denser and louder while growing fast."""
-    out = np.zeros((len(t), 2))
-    count = int(70 * length)
-    for _ in range(count):
-        # More grains early, when the vine shoots up.
-        start = length * .85 * rng.random() ** 1.4
-        size = rng.uniform(.012, .045)
-        n0, n = int(start * RATE), int(size * RATE)
-        noise = rng.standard_normal(n)
-        noise = np.diff(noise, prepend=0)  # Tilt toward the highs.
-        noise = np.diff(noise, prepend=0) * .5
-        env = np.sin(np.pi * np.arange(n) / n) ** 2
-        grain = noise * env * rng.uniform(.25, 1.0) * (1 - start / length) ** .5
-        end = min(len(t), n0 + n)
-        out[n0:end] += stereo(grain[:end - n0], rng.uniform(-.7, .7))
-    return out * .35
-
-
-def creak(t, start, length, pitch, pan):
-    """A stem stretching: a fast train of resonant ticks that slows down."""
-    out = np.zeros(len(t))
-    time, rate = start, 70.0
-    while time < start + length:
-        n0 = int(time * RATE)
-        k = np.arange(int(.012 * RATE))
-        ping = np.sin(2 * np.pi * pitch * k / RATE) * np.exp(-k / (.0025 * RATE))
-        end = min(len(t), n0 + len(k))
-        out[n0:end] += ping[:end - n0] * (1 - (time - start) / length) ** .6
-        time += 1 / rate
-        rate *= .985
-    return stereo(out * .35, pan)
-
-
-def glide(t, length):
-    """Soft rising whistle of the shoot, from A6 up to D8."""
-    progress = np.clip(t / (length * .8), 0, 1)
-    freq = A6 * (D8 / A6) ** (1 - (1 - progress) ** 2)
-    phase = np.cumsum(2 * np.pi * freq * (1 + .006 * np.sin(2 * np.pi * 6 * t)) / RATE)
-    env = np.clip(t / .08, 0, 1) * np.clip((length * .85 - t) / (length * .3), 0, 1)
-    tone = (np.sin(phase) + .25 * np.sin(2 * phase)) * env * .16
-    return stereo(tone, 0)
-
-
-def plink(t, start, freq, amp, pan):
-    tt = t - start
-    alive = tt >= 0
-    tt = np.where(alive, tt, 0)
-    tone = (np.sin(2 * np.pi * freq * tt) + .3 * np.sin(2 * np.pi * freq * 2.02 * tt))
-    tone *= np.exp(-tt / .06) * np.clip(tt / .002, 0, 1) * alive * amp
-    return stereo(tone, pan)
+def leaf_bed(length, rng):
+    """Soft crackle of many tiny leaf touches under the rustles."""
+    n = int(length * RATE)
+    t = np.arange(n) / RATE
+    noise = rng.standard_normal((n, 2))
+    # Band-limit to roughly 2-7 kHz: leafy, not a hiss.
+    kernel = np.ones(4) / 4
+    noise = np.stack([np.convolve(noise[:, c], kernel, 'same') for c in range(2)], axis=1)
+    noise = noise - np.stack([np.convolve(noise[:, c], np.ones(12) / 12, 'same') for c in range(2)], axis=1)
+    # Crackle: random short bursts rather than a steady hiss.
+    gate = np.zeros(n)
+    for _ in range(int(160 * length)):
+        start = int(length * .9 * rng.random() ** 1.3 * RATE)
+        size = int(rng.uniform(.004, .02) * RATE)
+        gate[start:start + size] += np.hanning(size)[:max(0, min(size, n - start))] * rng.uniform(.3, 1)
+    swell = np.clip(t / .06, 0, 1) * np.clip(1 - t / length, 0, 1) ** .8
+    return noise * (gate * swell)[:, None] * .08
 
 
 def grow(length, seed):
     rng = np.random.default_rng(seed)
-    t = np.arange(int(length * RATE)) / RATE
-    signal = rustle(t, length, rng) + glide(t, length)
-    for i, (start, pitch) in enumerate(((.03, 2100), (length * .3, 2500), (length * .55, 1900))):
-        signal += creak(t, start, length * .22, pitch, (-.4, .4, 0)[i])
-    notes = (D7, E7, A7, D7 * 1.5, D8)
-    for k in range(5):
-        start = length * .75 * (1 - (1 - (k + .5) / 5) ** 1.5)
-        signal += plink(t, start, notes[k], .35, rng.uniform(-.6, .6))
-    fade = np.clip((length - t) / .12, 0, 1)[:, None]
-    signal *= fade
-    return signal / np.abs(signal).max() * .8
+    grass = [highpass(load(path), 900) for path in GRASS]
+    out = np.zeros((int(length * RATE) + RATE, 2))
+    count = int(14 * length)
+    for k in range(count):
+        # Densest at the start, when the vine shoots up; then it settles.
+        start = length * .82 * (1 - (1 - k / count) ** 1.8) + rng.uniform(-.015, .015)
+        sample = repitch(grass[rng.integers(len(grass))], rng.uniform(1.0, 1.35))
+        gain = rng.uniform(.55, 1.0) * (1 - .55 * k / count)
+        n0 = max(0, int(start * RATE))
+        out[n0:n0 + len(sample)] += stereo(sample * gain, rng.uniform(-.6, .6))
+    out = out[:int(length * RATE)]
+    bed = leaf_bed(length, rng)
+    out += bed / np.abs(bed).max() * np.abs(out).max() * .18
+    t = np.arange(len(out)) / RATE
+    out *= np.clip((length - t) / .15, 0, 1)[:, None]
+    return out / np.abs(out).max() * .8
+
+
+def wither(signal):
+    """The growth played backwards, softened at its new start."""
+    back = signal[::-1].copy()
+    n = int(.05 * RATE)
+    back[:n] *= np.linspace(0, 1, n)[:, None]
+    return back * .8
 
 
 def save(signal, name):
@@ -98,14 +104,6 @@ def save(signal, name):
         out.setsampwidth(2)
         out.setframerate(RATE)
         out.writeframes(data.tobytes())
-
-
-def wither(signal):
-    """The growth played backwards, softened at its new start."""
-    back = signal[::-1].copy()
-    n = int(.05 * RATE)
-    back[:n] *= np.linspace(0, 1, n)[:, None]
-    return back * .8
 
 
 def main():
