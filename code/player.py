@@ -4,6 +4,10 @@ from .display import load_smooth_image
 
 from .settings import GROUND_HEIGHT, IMAGE_ROOT, SCREEN_HEIGHT, WORLD_WIDTH
 
+# Brighter, more saturated copies of the character sheets (same layout and
+# alpha; tools/make_character_vivid.py) so it stands out from the forest.
+CHARACTER_ART = IMAGE_ROOT / 'character' / 'vivid'
+
 
 class Player:
     SIZE = 64
@@ -38,12 +42,12 @@ class Player:
         self.level = level
         self.images = {
             state: load_smooth_image(
-                str(IMAGE_ROOT / "character" / state / f"{state}_blue.png")
+                str(CHARACTER_ART / state / f"{state}_blue.png")
             )
             for state in ("idle", "run", "jump")
         }
         self.gray_images = {
-            state: load_smooth_image(str(IMAGE_ROOT / 'character' / state / f'{state}_gray.png'))
+            state: load_smooth_image(str(CHARACTER_ART / state / f'{state}_gray.png'))
             for state in ('idle', 'run', 'jump')
         }
         self.images["fall"] = self.images["jump"]
@@ -51,19 +55,14 @@ class Player:
         self.color_images = {'blue': self.images}
         for color in ('green', 'yellow'):
             sheets = {state: load_smooth_image(str(
-                IMAGE_ROOT / 'character' / state / f'{state}_{color}.png'))
+                CHARACTER_ART / state / f'{state}_{color}.png'))
                 for state in ('idle', 'run', 'jump')}
             sheets['fall'] = sheets['jump']
             self.color_images[color] = sheets
-        wake_image = load_smooth_image(str(IMAGE_ROOT / 'character/wake_up.png'))
+        wake_image = load_smooth_image(str(CHARACTER_ART / 'wake_up.png'))
         self.wake_info = json.loads((IMAGE_ROOT / 'character/wake_up.json').read_text(encoding='utf-8'))
         for sheets in (self.gray_images, *self.color_images.values()):
             sheets['wake_up'] = wake_image
-        # Ink outlines with the same cell layout (tools/make_character_outline.py)
-        # keep the pale character readable against the gray forest.
-        self.outline_images = {state: load_smooth_image(str(IMAGE_ROOT / f'character/outline/{state}.png'))
-                               for state in ('idle', 'run', 'jump', 'wake_up')}
-        self.outline_images['fall'] = self.outline_images['jump']
         self.waking_up = False
         self.wake_time = 0.0
         self.has_blue = getattr(level, 'starting_blue', False)
@@ -372,19 +371,15 @@ class Player:
             (self.wake_info['foot_row'],)*5 if self.state == 'wake_up' else self.IDLE_FOOT_ROWS)
         foot_row = foot_rows[int(self.frame) % len(foot_rows)]
         draw_y = self.bottom + draw_size / 2 - (self.SOURCE_SIZE-foot_row) * draw_size / self.SOURCE_SIZE
-        outline = self.outline_images.get(self.state)
-        for sheet in (outline, image):
-            if sheet is None:
-                continue
-            if opacity != 1:
-                sheet.opacify(opacity)
-            sheet.clip_composite_draw(
-                column * cell, image.h - (row + 1) * cell,
-                cell, cell, 0, "h" if flip else "",
-                round(self.x - camera_x), round(draw_y - camera_y), draw_size, draw_size,
-            )
-            if opacity != 1:
-                sheet.opacify(1)
+        if opacity != 1:
+            image.opacify(opacity)
+        image.clip_composite_draw(
+            column * cell, image.h - (row + 1) * cell,
+            cell, cell, 0, "h" if flip else "",
+            round(self.x - camera_x), round(draw_y - camera_y), draw_size, draw_size,
+        )
+        if opacity != 1:
+            image.opacify(1)
 
     @property
     def current_images(self):

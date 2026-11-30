@@ -103,7 +103,6 @@ class BlueColorTests(unittest.TestCase):
     def test_actual_draw_uses_existing_gray_character_sheet(self):
         self.player.images["idle"] = Mock(w=512, h=128)
         self.player.gray_images["idle"] = Mock(w=512, h=128)
-        self.player.outline_images["idle"] = Mock()
         self.click()
         self.player.draw(1900)
         self.player.gray_images["idle"].clip_composite_draw.assert_called_once()

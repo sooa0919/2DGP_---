@@ -43,8 +43,8 @@ class CharacterAssetTests(unittest.TestCase):
         with patch("pico2d.load_image", return_value=Mock(w=640, h=64)) as load:
             Player()
         paths = [call.args[0] for call in load.call_args_list]
-        self.assertIn(str(IMAGE_ROOT / "character/run/run_gray.png"), paths)
-        self.assertIn(str(IMAGE_ROOT / "character/jump/jump_gray.png"), paths)
+        self.assertIn(str(IMAGE_ROOT / "character/vivid/run/run_gray.png"), paths)
+        self.assertIn(str(IMAGE_ROOT / "character/vivid/jump/jump_gray.png"), paths)
         self.assertFalse(any('_grey.png' in path for path in paths))
         self.assertNotIn(str(IMAGE_ROOT / "background/grayscale/character/run.png"), paths)
 
@@ -91,5 +91,23 @@ class CharacterAssetTests(unittest.TestCase):
     def test_illustrated_character_textures_use_smooth_sampling(self):
         with patch('code.player.load_smooth_image', return_value=Mock(w=2048, h=512)) as load:
             Player()
-        # Gray and three colors for three states, wake-up, and four outline sheets.
-        self.assertEqual(load.call_count, 17)
+        self.assertEqual(load.call_count, 13)
+
+
+class VividCharacterTests(unittest.TestCase):
+    def test_vivid_sheets_keep_layout_and_alpha_but_are_more_saturated(self):
+        import numpy as np
+        from PIL import Image
+        from code.settings import IMAGE_ROOT
+        for state in ('idle', 'run', 'jump'):
+            for color in ('gray', 'blue', 'green', 'yellow'):
+                name = f'{state}/{state}_{color}.png'
+                with Image.open(IMAGE_ROOT / 'character' / name) as a, \
+                        Image.open(IMAGE_ROOT / 'character/vivid' / name) as b:
+                    a, b = np.asarray(a.convert('RGBA')).astype(int), np.asarray(b.convert('RGBA')).astype(int)
+                self.assertEqual(a.shape, b.shape)
+                self.assertTrue(np.array_equal(a[..., 3], b[..., 3]))
+                solid = a[..., 3] == 255
+                spread = lambda img: (img[..., :3].max(axis=2) - img[..., :3].min(axis=2))[solid].mean()
+                if color != 'gray':
+                    self.assertGreater(spread(b), spread(a) * 1.2, name)
