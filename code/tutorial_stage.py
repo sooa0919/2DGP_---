@@ -18,9 +18,9 @@ tools/make_tutorial_stage.py, which draws the same outline.
 from dataclasses import replace
 import json
 
-from .level import Level, Platform, Water
+from .level import Level, Platform
 from .gimmicks import Vine
-from .stage_devices import StageDevice, ColorSprout
+from .stage_devices import StageDevice, ColorSprout, ShapedWater
 from .stage_geometry import terrain_spans, SpanTerrain
 from .settings import IMAGE_ROOT
 
@@ -55,7 +55,8 @@ HANGING_SHAPE = (
 LEAF_SHIFT = (-962, 25)  # Even, so its spans line up with the 2px columns.
 LEAF_ART = (1510, 143, 1705, 218)
 
-POOL = (1368, 24, 1700, 70)
+POOL_LEVEL = 70  # The pool fills the groove up to here, like stage one's basin.
+POOL_SPAN = (1340, 1712)  # Columns the groove lies in.
 LAMP = (2130, 180, 2240, 300)  # Stage one's upper lamp sprite, on the ledge.
 LIGHT_SLABS = ((2450, 211, 2545, 225), (2600, 246, 2695, 260), (2750, 281, 2840, 295))
 SPROUT = (2990, 334)  # Orb centre of the green sprout.
@@ -116,6 +117,19 @@ def terrain_rows(polygons=None, step=2):
     return rows
 
 
+def pool_polygon(platforms=None):
+    """The groove under POOL_LEVEL: a level surface over the ground's floor."""
+    platforms = platforms if platforms is not None else terrain_spans(terrain_rows())
+    floor = {}
+    for p in platforms:
+        if p.bottom <= 0 and POOL_SPAN[0] <= p.left < POOL_SPAN[1]:
+            floor[p.left] = max(floor.get(p.left, -1e9), p.top)
+    wet = sorted(x for x, top in floor.items() if top < POOL_LEVEL)
+    left, right = wet[0], wet[-1] + 2
+    bed = [(x + 1, floor[x]) for x in wet]
+    return [(left, POOL_LEVEL)] + bed + [(right, POOL_LEVEL)]
+
+
 def leaf_mat_spans():
     rows = json.loads((IMAGE_ROOT / 'background/stage1/leaf_collision.json').read_text(encoding='utf-8'))[0]
     dx, dy = LEAF_SHIFT
@@ -150,7 +164,7 @@ class TutorialStage(SpanTerrain, Level):
         self.index_thin(self.thin_platforms)
         self.color_sources = [ColorSprout(*SPROUT, 'green')]
         self.sprout = self.color_sources[0]
-        self.pool = Water(*POOL)
+        self.pool = ShapedWater(pool_polygon(self.platforms))
         self.water = [self.pool]
         self.lamp = StageDevice(*LAMP, '빛 등불', required_color='yellow')
         self.light_slabs = [Platform(*slab, one_way=True) for slab in LIGHT_SLABS]
@@ -190,7 +204,7 @@ class TutorialStage(SpanTerrain, Level):
         self._last_x = None
 
     def dynamic_platforms(self):
-        result = [Platform(w.left, w.bottom, w.right, w.top) for w in self.water if w.solid]
+        result = [p for w in self.water if w.solid for p in w.frozen_platforms]
         if self.lamp.active:
             result += self.light_slabs
         for vine in self.vines:
@@ -210,7 +224,8 @@ class TutorialStage(SpanTerrain, Level):
                 if self.on_vine is not None:
                     self.on_vine(vine.active, False)
             vine.update(dt)
-        self.water_time += dt
+        if self.pool.has_blue:  # Without blue the water stands still.
+            self.water_time += dt
         self.complete |= self.at_end(player)
         self.record_actions(player)
         self.advance_goals(player)

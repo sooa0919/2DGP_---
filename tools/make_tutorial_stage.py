@@ -5,7 +5,8 @@ Writes image/background/tutorial/:
   rounded outline (and its hanging earth), in 1024px wide chunks.
 * props_<i>.png / props_<i>_gray.png: stage one's trees, grass, rocks and
   stumps, cut from its object layer and set on this ground.
-* pool_ice.png, pool_water_<f>.png: the pool, frozen and liquid.
+* pool_<f>.png, pool_gray.png: the pool in its groove, like stage one's
+  basin; looping while blue, still and gray without it.
 * light_on.png, light_off.png: a light platform, lit and waiting.
 * sprout_green_<f>.png: stage one's blue sprout, with a green orb.
 * gate.png, gate_gray.png, gate_glow.png: the exit arch and its light.
@@ -34,7 +35,6 @@ OUT = ROOT / 'image/background/tutorial'
 STAGE1 = ROOT / 'image/background/stage1'
 CHUNK = 1024
 SS = 2  # Supersampling for smooth ink lines.
-FRAMES = 6
 
 INK = (43, 41, 34)
 GRASS = (152, 172, 94)
@@ -148,11 +148,13 @@ def terrain():
     paint(canvas, INK, ImageChops.subtract(cap_img.filter(ImageFilter.MaxFilter(3)), cap_img), 150)
     blades = Image.new('L', (W, H), 0)
     bd = ImageDraw.Draw(blades)
+    pool = T.pool_polygon()
+    under_water = (pool[0][0] - 6) * SS, (pool[-1][0] + 6) * SS
     x = rng.uniform(20, 60) * SS
     while x < W - 20 * SS:
         xi = int(x)
         top = surface[xi]
-        if gentle[xi] and 0 < top < H - 4:
+        if gentle[xi] and 0 < top < H - 4 and not under_water[0] <= x <= under_water[1]:
             h_blade = rng.uniform(6, 12) * SS
             lean = rng.choice((-1, 1)) * rng.uniform(3, 6) * SS
             bd.polygon([(x - 2.2 * SS, top + SS), (x + lean * .3, top - h_blade * .6), (x + lean, top - h_blade),
@@ -190,7 +192,8 @@ def ground_tops(rows):
 
 def grass_tufts(rows):
     rng = random.Random(11)
-    avoid = [(T.POOL[0] - 10, T.POOL[2] + 10), (T.VINE[0] - 10, T.VINE[2] + 10), (T.GATE[0], T.GATE[2])]
+    pool = T.pool_polygon()
+    avoid = [(pool[0][0] - 10, pool[-1][0] + 10), (T.VINE[0] - 10, T.VINE[2] + 10), (T.GATE[0], T.GATE[2])]
     tops = ground_tops(rows)
     tufts = []
     x = rng.uniform(4, 20)
@@ -278,49 +281,52 @@ def props(rows):
 
 # --- Devices -----------------------------------------------------------------
 
-def ice(size, seed):
-    """Frozen water: pale ice with a few cracks and an inked rim."""
-    rng = random.Random(seed)
-    w, h = size
-    W, H = w * SS, h * SS
-    image = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-    m = Image.new('L', (W, H), 0)
-    ImageDraw.Draw(m).rounded_rectangle([SS, SS, W - SS - 1, H - SS - 1], radius=5 * SS, fill=255)
-    y = np.linspace(0, 1, H)[:, None]
-    x = np.linspace(0, 1, W)[None, :]
-    shade = 205 - 25 * y - 12 * np.abs(x - .35)
-    body = Image.fromarray(np.clip(np.dstack([shade - 8, shade, shade + 10]), 0, 255).astype(np.uint8), 'RGB')
-    image.paste(body.convert('RGBA'), (0, 0), m)
-    draw = ImageDraw.Draw(image)
-    for _ in range(max(2, w * h // 2500)):
-        x0, y0 = rng.uniform(0, W), rng.uniform(0, H)
-        pts = [(x0, y0)]
-        for _ in range(rng.randint(2, 4)):
-            x0 += rng.uniform(-14, 14) * SS
-            y0 += rng.uniform(-14, 14) * SS
-            pts.append((x0, y0))
-        draw.line(pts, fill=(150, 160, 170, 220), width=SS)
-    paint(image, (240, 246, 250), ImageChops.subtract(m, ImageChops.offset(m, 2 * SS, 2 * SS)), 200)
-    paint(image, INK, outline(m, round(1.2 * SS)))
-    return image.resize(size, Image.LANCZOS)
+# Stage one's water palette (tools/make_waterfall.py).
+WATER_INK = (34, 46, 62)
+BODY = (182, 222, 239)
+MID = (134, 186, 222)
+DEEP = (86, 140, 198)
+LIGHT = (226, 244, 251)
+POOL_FRAMES = 12
+POOL_MARGIN = 3  # Room above the surface for its inked line.
 
 
-def water(size, frame):
-    """Rippling pool water, translucent, its surface lit."""
-    w, h = size
-    W, H = w * SS, h * SS
-    t = frame / FRAMES
-    y = np.arange(H)[:, None] / SS
-    x = np.arange(W)[None, :] / SS
-    wave = 2.5 * np.sin(x * .07 + t * 2 * math.pi) + 1.5 * np.sin(x * .13 - t * 2 * math.pi)
-    surface = y < 5 + wave
-    light = .3 + .25 * np.exp(-y / 14) + .45 * surface
-    alpha = 150 + 60 * surface + 25 * np.exp(-y / 10)
-    blue, white = np.array([60, 160, 240], float), np.array([215, 240, 255], float)
-    rgb = np.broadcast_to(blue * (1 - light[..., None]) + white * light[..., None], (H, W, 3))
-    a = np.broadcast_to(alpha, (H, W))
-    image = Image.fromarray(np.dstack([np.clip(rgb, 0, 255), np.clip(a, 0, 255)]).astype(np.uint8), 'RGBA')
-    return image.resize(size, Image.LANCZOS)
+def pool_frame(frame):
+    """The pool filling its groove, painted like stage one's basin: pale
+    water, deeper toward the floor, an inked level surface and light
+    ripple lines drifting across it (loops every POOL_FRAMES)."""
+    poly = T.pool_polygon()
+    left, right = min(x for x, _ in poly), max(x for x, _ in poly)
+    bottom, top = min(y for _, y in poly), T.POOL_LEVEL + POOL_MARGIN
+    w, h = round(right - left), round(top - bottom)
+    S = 3
+
+    def px(x, y):
+        return (x - left) * S, (top - y) * S
+    mask = Image.new('L', (w * S, h * S), 0)
+    ImageDraw.Draw(mask).polygon([px(x, y) for x, y in poly], fill=255)
+    layer = Image.new('RGBA', (w * S, h * S), (0, 0, 0, 0))
+    paint(layer, BODY, mask, 235)
+    for depth, color in ((14, MID), (32, DEEP)):
+        band = Image.new('L', mask.size, 0)
+        ImageDraw.Draw(band).rectangle((0, px(0, T.POOL_LEVEL - depth)[1], mask.width, mask.height), fill=100)
+        paint(layer, color, ImageChops.multiply(mask, band))
+    draw = ImageDraw.Draw(layer)
+    rng = random.Random(5)
+    for i in range(9):
+        y = T.POOL_LEVEL - rng.uniform(4, 16)
+        length = rng.uniform(10, 26)
+        t = (frame / POOL_FRAMES + rng.random()) % 1
+        x = left + 20 + t * (right - left - 60)
+        alpha = round(230 * math.sin(math.pi * t))
+        line = Image.new('L', mask.size, 0)
+        ImageDraw.Draw(line).line((*px(x, y), *px(x + length, y)), fill=alpha, width=2 * S)
+        paint(layer, LIGHT, ImageChops.multiply(line, mask))
+    # The level surface, inked, and a fine line along the bed.
+    draw.line((*px(left, T.POOL_LEVEL), *px(right, T.POOL_LEVEL)), fill=WATER_INK + (220,), width=round(1.5 * S))
+    bed = ImageChops.subtract(mask, mask.filter(ImageFilter.MinFilter(3)))
+    paint(layer, WATER_INK, bed, 120)
+    return layer.resize((w, h), Image.LANCZOS)
 
 
 def light_slab(lit):
@@ -430,10 +436,11 @@ def main():
     terrain()
     props(rows)
     grass_tufts(rows)
-    left, bottom, right, top = T.POOL
-    ice((right - left, top - bottom), 2).save(OUT / 'pool_ice.png')
-    for f in range(FRAMES):
-        water((right - left, top - bottom), f).save(OUT / f'pool_water_{f}.png')
+    for f in range(POOL_FRAMES):
+        frame = pool_frame(f)
+        frame.save(OUT / f'pool_{f}.png')
+        if f == 0:
+            gray(frame).save(OUT / 'pool_gray.png')  # Still, and gray, without blue.
     light_slab(True).save(OUT / 'light_on.png')
     light_slab(False).save(OUT / 'light_off.png')
     green_sprouts()

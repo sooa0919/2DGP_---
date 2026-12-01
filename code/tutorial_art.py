@@ -17,7 +17,9 @@ from . import tutorial_stage as T
 class TutorialArt(StageArt):
     WIDTH, HEIGHT = T.WIDTH, T.HEIGHT
     CHUNK_WIDTH = 1024
-    WATER_FRAME_TIME = .09
+    WATER_FRAME_TIME = .1
+    POOL_FRAMES = 12
+    POOL_MARGIN = 3  # The pool image reaches this far above the surface (its ink line).
 
     def __init__(self, level=None):  # Not StageArt's: none of stage one's chunks.
         self.level = level
@@ -40,8 +42,9 @@ class TutorialArt(StageArt):
         self.lamp = pair(stage1, 'lamp_upper')
         self.gate = pair(folder, 'gate')
         self.gate_glow = load_smooth_image(str(folder / 'gate_glow.png'))
-        self.pool_ice = load_smooth_image(str(folder / 'pool_ice.png'))
-        self.pool_water = [load_smooth_image(str(folder / f'pool_water_{f}.png')) for f in range(6)]
+        # The pool in its groove: looping while blue, still and gray without it.
+        self.pool_frames = [load_smooth_image(str(folder / f'pool_{f}.png')) for f in range(self.POOL_FRAMES)]
+        self.pool_gray = load_smooth_image(str(folder / 'pool_gray.png'))
         self.light_on = load_smooth_image(str(folder / 'light_on.png'))
         self.light_off = load_smooth_image(str(folder / 'light_off.png'))
         self.sprout = self.load_sprouts()
@@ -113,10 +116,10 @@ class TutorialArt(StageArt):
 
     def draw_water(self, camera_x, camera_y):
         level = self.level
-        frame = int(level.water_time / self.WATER_FRAME_TIME) % 6
         pool = level.pool
-        box = (pool.left, pool.bottom, pool.right, pool.top)
-        self.place(self.pool_water[frame] if pool.has_blue else self.pool_ice, box, camera_x, camera_y)
+        frame = int(level.water_time / self.WATER_FRAME_TIME) % self.POOL_FRAMES
+        box = (pool.left, pool.bottom, pool.right, pool.top + self.POOL_MARGIN)
+        self.place(self.pool_frames[frame] if pool.has_blue else self.pool_gray, box, camera_x, camera_y)
 
     def draw_lift_vines(self, camera_x, camera_y):
         pass
