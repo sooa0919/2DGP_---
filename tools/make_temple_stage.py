@@ -81,28 +81,85 @@ def runs(inside):
     return up, below, left, right
 
 
-def masonry(shape, rng, course, short, long, seed_offset=0):
-    """Block shading (-1..1 per block) and a mortar mask for courses of blocks."""
-    H, W = shape
-    tone = np.zeros(shape, np.float32)
-    mortar = np.zeros(shape, bool)
-    c = int(course * SS)
-    for top in range(0, H, c):
-        cuts = [0.0]
+def warp(image, amp, scale, seed):
+    """Nudge every pixel by a smooth random offset (up to `amp` px), so
+    straight lines waver a little, like a hand-drawn line."""
+    a = np.asarray(image)
+    H, W = a.shape[:2]
+    rng = np.random.default_rng(seed)
+    gw, gh = max(2, int(W / scale) + 2), max(2, int(H / scale) + 2)
+
+    def field():
+        f = Image.fromarray(rng.uniform(-1, 1, (gh, gw)).astype(np.float32), 'F')
+        return np.asarray(f.resize((W, H), Image.BICUBIC), np.float32) * amp
+    ys, xs = np.mgrid[0:H, 0:W].astype(np.float32)
+    sx = np.clip(np.rint(xs + field()), 0, W - 1).astype(np.int32)
+    sy = np.clip(np.rint(ys + field()), 0, H - 1).astype(np.int32)
+    del xs, ys
+    return Image.fromarray(a[sy, sx], image.mode)
+
+
+def soft_mask(mask_img, seed):
+    """The solid stone's outline, wavering and with its corners worn round."""
+    m = warp(mask_img, 3 * SS, 70 * SS, seed)
+    return m.filter(ImageFilter.GaussianBlur(4 * SS)).point(lambda v: 255 if v > 127 else 0)
+
+
+def hand_blocks(size, rng, course, short, long, base, spread, mortar):
+    """Courses of stones drawn one by one: each a little rounded, a little
+    uneven in size and tone, lit along its top and shaded along its foot,
+    some with a few strokes of hatching or a chipped corner."""
+    W, H = size
+    image = Image.new('RGB', size, mortar)
+    d = ImageDraw.Draw(image)
+    gap = 1.6 * SS
+    y = -rng.uniform(0, course) * SS
+    while y < H:
+        h = course * rng.uniform(.85, 1.15) * SS
         x = -rng.uniform(0, long) * SS
         while x < W:
-            x += rng.uniform(short, long) * SS
-            cuts.append(x)
-        cuts = np.array(cuts)
-        xs = np.arange(W)
-        block = np.searchsorted(cuts, xs)
-        values = np.array([rng.uniform(-1, 1) for _ in range(len(cuts) + 1)], np.float32)
-        rows = slice(top, min(H, top + c))
-        tone[rows] = values[block][None, :]
-        near = np.min(np.abs(xs[:, None] - cuts[None, :]), axis=1) < 1.3 * SS
-        mortar[rows] |= near[None, :]
-        mortar[top:top + max(1, int(1.3 * SS))] = True
-    return tone, mortar
+            w = rng.uniform(short, long) * SS
+            k = rng.uniform(-1, 1)
+            fill = tuple(int(max(0, min(255, c + k * spread))) for c in base)
+            box = [x + gap, y + gap + rng.uniform(-1, 1) * SS, x + w - gap, y + h - gap + rng.uniform(-1, 1) * SS]
+            d.rounded_rectangle(box, radius=rng.uniform(3, 8) * SS, fill=fill)
+            light = tuple(min(255, c + 22) for c in fill)
+            dark = tuple(max(0, c - 26) for c in fill)
+            d.line([(box[0] + 4 * SS, box[1] + 1.5 * SS), (box[2] - 5 * SS, box[1] + 1.5 * SS)], fill=light, width=SS)
+            d.line([(box[0] + 5 * SS, box[3] - 1.5 * SS), (box[2] - 4 * SS, box[3] - 1.5 * SS)], fill=dark, width=SS)
+            if rng.random() < .3:  # A few strokes of hatching.
+                hx, hy = rng.uniform(box[0], box[2] - 20 * SS), rng.uniform(box[1] + 6 * SS, box[3] - 6 * SS)
+                for j in range(rng.randint(2, 4)):
+                    d.line([(hx + j * 4 * SS, hy + j * SS), (hx + j * 4 * SS + 9 * SS, hy + j * SS - 3 * SS)],
+                           fill=dark, width=SS)
+            if rng.random() < .2:  # A chipped corner.
+                cx, cy = (box[0], box[1]) if rng.random() < .5 else (box[2], box[3])
+                r = rng.uniform(3, 6) * SS
+                d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=mortar)
+            x += w
+        y += h
+    return warp(image, 2 * SS, 26 * SS, rng.randrange(1 << 30))
+
+
+def wash(H, W, seed, strength):
+    """Soft blotches of lighter and darker paint, like a watercolor wash."""
+    rng = np.random.default_rng(seed)
+    low = Image.fromarray(rng.uniform(-1, 1, (H // (90 * SS) + 3, W // (90 * SS) + 3)).astype(np.float32), 'F')
+    mid = Image.fromarray(rng.uniform(-1, 1, (H // (30 * SS) + 3, W // (30 * SS) + 3)).astype(np.float32), 'F')
+    f = (np.asarray(low.resize((W, H), Image.BICUBIC), np.float32) * .7
+         + np.asarray(mid.resize((W, H), Image.BICUBIC), np.float32) * .3)
+    return 1 + f[..., None] * strength
+
+
+def wobbly_ink(image, mask_img, width, seed):
+    """An ink outline whose weight and darkness come and go along it."""
+    line = outline(mask_img, width)
+    H, W = line.size[1], line.size[0]
+    rng = np.random.default_rng(seed)
+    f = Image.fromarray(rng.uniform(.55, 1, (H // (24 * SS) + 3, W // (24 * SS) + 3)).astype(np.float32), 'F')
+    weight = np.asarray(f.resize((W, H), Image.BICUBIC), np.float32)
+    line = Image.fromarray((np.asarray(line, np.float32) * weight).astype(np.uint8), 'L')
+    paint(image, INK, line)
 
 
 def blend(a, b, t):
@@ -113,20 +170,26 @@ def blend(a, b, t):
 def stone_layer(mask_img, rng):
     """The temple's walkable stone: courses of worn blocks, lit along their
     upper edges, moss on the ledges and tendrils under the ceilings."""
+    mask_img = soft_mask(mask_img, 3)
     inside = np.asarray(mask_img) > 0
     H, W = inside.shape
     up, below, left, right = runs(inside)
     edge = np.minimum(np.minimum(up, below), np.minimum(left, right))
-    tone, mortar = masonry(inside.shape, rng, 34, 54, 150)
-    rgb = blend(STONE, STONE_DEEP, np.clip(edge / (220 * SS), 0, 1) ** .7 * .35)
-    rgb += tone[..., None] * 10
+    blocks = hand_blocks((W, H), rng, 34, 54, 150, STONE, 12, MORTAR)
+    rgb = np.asarray(blocks, np.float32)
+    shade = np.asarray(Image.fromarray((np.clip(edge / (220 * SS), 0, 1) ** .7 * 255).astype(np.uint8))
+                       .filter(ImageFilter.GaussianBlur(12 * SS)), np.float32)[..., None] / 255
+    rgb = rgb * (1 - shade * .3)
+    rgb *= wash(H, W, 5, .07)
     grain = np.asarray(Image.effect_noise((W // 3 + 1, H // 3 + 1), 28).resize((W, H), Image.BILINEAR), np.float32)
-    rgb += (grain[..., None] - 128) * .08
-    rgb = np.where(mortar[..., None], blend(MORTAR, MORTAR, 0) * .9 + rgb * .1, rgb)
-    # Worn, lit upper edges; shaded lower edges.
-    rgb = np.where((up < 5 * SS)[..., None], blend(STONE_TOP, STONE_TOP, 0), rgb)
-    rgb = np.where(((up >= 5 * SS) & (up < 7 * SS))[..., None], rgb * .82, rgb)
-    rgb = np.where((below < 4 * SS)[..., None], rgb * .7, rgb)
+    rgb += (grain[..., None] - 128) * .06
+    # A worn, lit rim along the tops and a soft shadow under the ledges.
+    rim = np.asarray(Image.fromarray(((up < 5 * SS) * 255).astype(np.uint8)).filter(
+        ImageFilter.GaussianBlur(1.5 * SS)), np.float32)[..., None] / 255
+    rgb = rgb * (1 - rim) + np.array(STONE_TOP, np.float32) * rim
+    under = np.asarray(Image.fromarray(((below < 6 * SS) * 255).astype(np.uint8)).filter(
+        ImageFilter.GaussianBlur(3 * SS)), np.float32)[..., None] / 255
+    rgb *= 1 - under * .3
     out = np.zeros((H, W, 4), np.uint8)
     out[..., :3] = np.clip(rgb, 0, 255).astype(np.uint8)
     out[..., 3] = inside * 255
@@ -149,6 +212,8 @@ def stone_layer(mask_img, rng):
     depth = (3 + 9 * patch) * SS
     moss = inside & (up < depth[None, :]) & (up > 0)
     moss_img = Image.fromarray((moss * 255).astype(np.uint8), 'L').filter(ImageFilter.MedianFilter(5))
+    moss_img = warp(moss_img, 3 * SS, 14 * SS, 8).filter(ImageFilter.GaussianBlur(1.2 * SS)).point(
+        lambda v: 255 if v > 110 else 0)
     paint(image, MOSS, moss_img, 235)
     paint(image, MOSS_LIGHT, ImageChops.subtract(moss_img, ImageChops.offset(moss_img, 0, 3 * SS)), 230)
     paint(image, MOSS_DARK, ImageChops.subtract(moss_img, ImageChops.offset(moss_img, 0, -2 * SS)), 200)
@@ -176,20 +241,20 @@ def stone_layer(mask_img, rng):
             hd.ellipse([px + side * 1 * SS - 3 * SS, py - 2 * SS, px + side * 1 * SS + 3 * SS, py + 2 * SS], fill=255)
     paint(image, MOSS_DARK, hang)
     paint(image, INK, outline(hang, SS), 170)
-    paint(image, INK, outline(mask_img, round(1.4 * SS)))
+    wobbly_ink(image, mask_img, round(1.5 * SS), 21)
     return image
 
 
 def backwall(rng):
     """The halls behind everything."""
     W, H = T.WIDTH * SS, T.HEIGHT * SS
-    tone, mortar = masonry((H, W), rng, 58, 90, 220)
-    yy = np.arange(H, dtype=np.float32)[:, None] / H
-    rgb = blend(WALL_DEEP, WALL, np.broadcast_to(.25 + .6 * yy, (H, W)))
-    rgb += tone[..., None] * 7
+    blocks = np.asarray(hand_blocks((W, H), rng, 58, 90, 220, WALL, 8, tuple(int(c * .7) for c in WALL)),
+                        np.float32)
+    yy = np.arange(H, dtype=np.float32)[:, None, None] / H
+    rgb = blocks * (.62 + .38 * yy)  # Darker toward the vaults.
+    rgb *= wash(H, W, 9, .09)
     grain = np.asarray(Image.effect_noise((W // 4 + 1, H // 4 + 1), 24).resize((W, H), Image.BILINEAR), np.float32)
-    rgb += (grain[..., None] - 128) * .07
-    rgb = np.where(mortar[..., None], rgb * .72, rgb)
+    rgb += (grain[..., None] - 128) * .05
     out = np.zeros((H, W, 4), np.uint8)
     out[..., :3] = np.clip(rgb, 0, 255).astype(np.uint8)
     out[..., 3] = 255
@@ -287,6 +352,7 @@ def backwall(rng):
         for _ in range(3):
             rx, rr = x + rng.uniform(30, 70) * rng.choice((-1, 1)), rng.uniform(6, 12)
             d.ellipse([*P(rx - rr, floor + rr * 1.2), *P(rx + rr, floor)], fill=(150, 140, 122, 255), outline=INK + (200,))
+    image = warp(image, 2.5 * SS, 60 * SS, 31)  # Columns and arches waver a little, drawn by hand.
     return image.resize((T.WIDTH, T.HEIGHT), Image.LANCZOS)
 
 
@@ -333,7 +399,8 @@ def shape(image, pts, fill, s, light=None, ink=True):
 
 
 def finish(image, w, h):
-    return image.resize((w, h), Image.LANCZOS)
+    s = image.width / w
+    return warp(image, 1.3 * s, 16 * s, w * 7 + h).resize((w, h), Image.LANCZOS)
 
 
 def plinth(image, P, s, x0, x1, h, color=STONE):
