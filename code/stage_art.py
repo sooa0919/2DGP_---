@@ -31,6 +31,7 @@ class StageArt:
         # Illustrated vines (tools/make_vines.py): a stem per vine, leaf pads, bud.
         self.time = 0.0  # Set by the owner each frame; drives the dormant-sprout pulse.
         self.vine_mote = pico2d.load_image(str(folder / 'vine_mote.png'))
+        self.sprout = self.load_sprouts()
         # The same spark in each color, for everything that gives or takes one.
         self.motes = {'green': self.vine_mote}
         for color in ('blue', 'yellow'):
@@ -116,8 +117,9 @@ class StageArt:
             self.sprite(f'leaf_{i}', camera_x, camera_y, gray=not self.colored, offset=leaf.offset)
         self.draw_vines(camera_x, camera_y)
         for source in level.color_sources:
-            if getattr(source, 'sprite_name', None) and source.sprite_name != 'source_ceiling':
+            if getattr(source, 'sprite_name', None) not in (None, 'source_ceiling', 'sprout'):
                 self.sprite(source.sprite_name, camera_x, camera_y, gray=not source.active)
+        self.draw_sprouts(camera_x, camera_y)
         for name, switch in (('lamp_upper', level.upper_lamp),
                              ('lamp_elevator', level.elevator_switch)):
             self.sprite(name, camera_x, camera_y, gray=not switch.active)
@@ -129,6 +131,26 @@ class StageArt:
                     offset=level.elevator.offset)
         self.sprite('elevator', camera_x, camera_y, gray=not level.elevator_switch.active,
                     offset=level.elevator.offset)
+
+    @staticmethod
+    def load_sprouts():
+        """Green sprout frames (tools/make_tutorial_stage.py); gray once taken."""
+        from .display import load_smooth_image
+        green = IMAGE_ROOT / 'background/tutorial'
+        stage1 = IMAGE_ROOT / 'background/stage1'
+        return {True: [load_smooth_image(str(green / f'sprout_green_{i}.png')) for i in range(5)],
+                False: [load_smooth_image(str(stage1 / f'blue_sprout_{i}_gray.png')) for i in range(5)]}
+
+    def draw_sprouts(self, camera_x, camera_y):
+        """ColorSprout sources, placed like DiamondRenderer places stage one's."""
+        for source in getattr(self.level, 'color_sources', []):
+            if getattr(source, 'sprite_name', None) != 'sprout':
+                continue
+            w, h = 72, 84
+            if source.x + w / 2 < camera_x or source.x - w / 2 > camera_x + SCREEN_WIDTH:
+                continue
+            image = self.sprout[source.active][source.frame if source.active else 0]
+            image.draw(source.x - camera_x, source.y + 3 + 45 - h / 2 - camera_y, w, h)
 
     def draw_water(self, camera_x, camera_y):
         fall, pool = self.level.water

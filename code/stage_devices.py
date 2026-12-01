@@ -54,6 +54,46 @@ class LeafPlatform(StageDevice):
                 for p in self.base_platforms()]
 
 
+@dataclass
+class ColorSprout:
+    """A sprout cradling a color orb, like stage one's blue source."""
+    x: float
+    y: float
+    color: str
+    active: bool = True
+    animation_time: float = 0.0
+    sprite_name: str = 'sprout'  # Drawn by the stage art, not DiamondRenderer.
+
+    WIDTH = 32
+    HEIGHT = 36
+    FRAMES = 5
+    FPS = 8
+
+    left = property(lambda self: self.x - self.WIDTH / 2)
+    right = property(lambda self: self.x + self.WIDTH / 2)
+    bottom = property(lambda self: self.y - self.HEIGHT / 2)
+    top = property(lambda self: self.y + self.HEIGHT / 2)
+
+    @property
+    def required_color(self):
+        return self.color
+
+    @property
+    def stored_color(self):
+        return self.color if self.active else None
+
+    @property
+    def frame(self):
+        return int(self.animation_time * self.FPS) % self.FRAMES
+
+    def update(self, dt):
+        self.animation_time = (self.animation_time + dt) % (self.FRAMES / self.FPS)
+
+    def reset(self):
+        self.active = True
+        self.animation_time = 0.0
+
+
 class StageColorSource(StageDevice):
     def __init__(self, left, bottom, right, top, name, sprite_name, color):
         super().__init__(left, bottom, right, top, name, required_color=color, active=True)

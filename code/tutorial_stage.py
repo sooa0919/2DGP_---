@@ -14,13 +14,13 @@ Every pit has a floor and a way back, so a slip never resets the stage.
 Terrain art comes from tools/make_tutorial_stage.py, which reads the same
 geometry from here.
 """
-from dataclasses import dataclass, replace
+from dataclasses import replace
 import json
 
 from .level import Level, Platform, Water
 from .diamond import Diamond
 from .gimmicks import Vine
-from .stage_devices import StageDevice
+from .stage_devices import StageDevice, ColorSprout
 from .stage_geometry import terrain_spans
 from .settings import IMAGE_ROOT
 
@@ -54,46 +54,6 @@ LIGHT_SLABS = ((2450, 211, 2545, 225), (2600, 246, 2695, 260), (2750, 281, 2840,
 SPROUT = (2990, 334)  # Orb centre of the green sprout.
 VINE = (3330, 300, 3400, 520)  # Stem left, bottom, stem right, top.
 GATE = (3790, 520, 3930, 690)  # The exit arch.
-
-
-@dataclass
-class ColorSprout:
-    """A sprout cradling a color orb, like stage one's blue source."""
-    x: float
-    y: float
-    color: str
-    active: bool = True
-    animation_time: float = 0.0
-    sprite_name: str = 'sprout'  # Drawn by the stage art, not DiamondRenderer.
-
-    WIDTH = 32
-    HEIGHT = 36
-    FRAMES = 5
-    FPS = 8
-
-    left = property(lambda self: self.x - self.WIDTH / 2)
-    right = property(lambda self: self.x + self.WIDTH / 2)
-    bottom = property(lambda self: self.y - self.HEIGHT / 2)
-    top = property(lambda self: self.y + self.HEIGHT / 2)
-
-    @property
-    def required_color(self):
-        return self.color
-
-    @property
-    def stored_color(self):
-        return self.color if self.active else None
-
-    @property
-    def frame(self):
-        return int(self.animation_time * self.FPS) % self.FRAMES
-
-    def update(self, dt):
-        self.animation_time = (self.animation_time + dt) % (self.FRAMES / self.FPS)
-
-    def reset(self):
-        self.active = True
-        self.animation_time = 0.0
 
 
 def leaf_mat_spans():
@@ -222,17 +182,17 @@ class TutorialStage(Level):
         ('스페이스로 뛰어 계단 오르기',
          lambda self, p: self.jumped and p.grounded and p.bottom >= TERRAIN[2].top - 2),
         ('S를 눌러 잎 발판 아래로 내려가기', lambda self, p: p.drop_serial > 0),
-        ('다이아몬드를 클릭해 파랑 얻기', lambda self, p: not self.color_sources[0].has_blue),
-        ('얼음벽을 클릭해 파랑 주기', lambda self, p: self.ice_wall.has_blue),
-        ('연못을 클릭해 파랑을 뽑아 얼리기', lambda self, p: not self.pool.has_blue),
+        ('다이아몬드에서 파랑 추출하기', lambda self, p: not self.color_sources[0].has_blue),
+        ('얼음벽에 파랑 부여하기', lambda self, p: self.ice_wall.has_blue),
+        ('연못에서 파랑을 추출해 얼리기', lambda self, p: not self.pool.has_blue),
         # A lit lamp means yellow was held, even if switched and given within a frame.
-        ('숫자키 3을 눌러 노랑으로 바꾸기', lambda self, p: p.color == 'yellow' or self.lamp.active),
-        ('등불을 클릭해 노랑 주기', lambda self, p: self.lamp.active),
+        ('숫자키 3으로 보유 색을 노랑으로 전환하기', lambda self, p: p.color == 'yellow' or self.lamp.active),
+        ('등불에 노랑 부여하기', lambda self, p: self.lamp.active),
         ('빛 발판을 밟고 구덩이 건너기',
          lambda self, p: self.stood_on_light and p.grounded and p.x >= TERRAIN[7].left
          and abs(p.bottom - TERRAIN[7].top) < 2),
-        ('초록 새싹을 클릭해 초록 얻기', lambda self, p: not self.color_sources[1].active),
-        ('덩굴 새싹을 클릭해 초록 주기', lambda self, p: self.vines[0].active),
+        ('초록 새싹에서 초록 추출하기', lambda self, p: not self.color_sources[1].active),
+        ('덩굴 새싹에 초록 부여하기', lambda self, p: self.vines[0].active),
         ('덩굴을 타고 높은 곳으로 오르기',
          lambda self, p: self.stood_on_vine and p.grounded and p.bottom >= TERRAIN[8].top - 2),
         ('돌문으로 들어가기', lambda self, p: self.complete),

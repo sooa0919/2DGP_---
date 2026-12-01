@@ -43,8 +43,7 @@ class TutorialArt(StageArt):
         self.pool_water = [load_smooth_image(str(folder / f'pool_water_{f}.png')) for f in range(6)]
         self.light_on = load_smooth_image(str(folder / 'light_on.png'))
         self.light_off = load_smooth_image(str(folder / 'light_off.png'))
-        self.sprout = {True: [load_smooth_image(str(folder / f'sprout_green_{i}.png')) for i in range(5)],
-                       False: [load_smooth_image(str(stage1 / f'blue_sprout_{i}_gray.png')) for i in range(5)]}
+        self.sprout = self.load_sprouts()
         # Vine pieces shared with stage one; only the stem is this stage's.
         self.vine_mote = pico2d.load_image(str(stage1 / 'vine_mote.png'))
         self.motes = {'green': self.vine_mote}
@@ -108,15 +107,7 @@ class TutorialArt(StageArt):
         self.gate_glow.opacify(.75 + .2 * math.sin(self.time * 2.2))
         self.place(self.gate_glow, T.GATE, camera_x, camera_y)
         self.gate_glow.opacify(1.0)
-        for source in level.color_sources:
-            if getattr(source, 'sprite_name', None) != 'sprout':
-                continue
-            frames = self.sprout[source.active]
-            image = frames[source.frame if source.active else 0]
-            w, h = 72, 84  # As DiamondRenderer places stage one's sprout.
-            center_y = source.y + 3 + 45 - h / 2
-            if self.visible(source.x - w / 2, source.x + w / 2, camera_x):
-                image.draw(source.x - camera_x, center_y - camera_y, w, h)
+        self.draw_sprouts(camera_x, camera_y)
         self.draw_vines(camera_x, camera_y)
 
     def draw_water(self, camera_x, camera_y):

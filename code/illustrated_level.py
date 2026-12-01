@@ -2,7 +2,7 @@
 from .level import Level, Platform
 from .diamond import Diamond
 from .stage_geometry import terrain_collision_rectangles
-from .stage_devices import StageDevice, StageColorSource, LeafPlatform, ShapedWater, Elevator, RisingDoor
+from .stage_devices import StageDevice, StageColorSource, ColorSprout, LeafPlatform, ShapedWater, Elevator, RisingDoor
 from .gimmicks import Vine, LiftVine
 from .door_effect import DoorOpeningEffect
 
@@ -35,7 +35,9 @@ class IllustratedLevel(Level):
         self.thin_platforms = []
         self.color_sources = [Diamond(164, 112),
             StageColorSource(3130, 315, 3220, 390, '천장 노랑 원천', 'lamp_door', 'yellow'),
-            StageColorSource(3850, 398, 3935, 493, '천장 파랑 원천', 'source_ceiling', 'blue')]
+            StageColorSource(3850, 398, 3935, 493, '천장 파랑 원천', 'source_ceiling', 'blue'),
+            # Green, on the cliff the first vine climbs to (orb centre, as Diamond).
+            ColorSprout(905, 475, 'green')]
         # Matches tools/make_waterfall.py: the cap over the left cliff, the
         # straight column and a level basin filling the groove below it.
         fall = ((304, 727), (333, 745), (360, 750), (396, 750), (429, 744),

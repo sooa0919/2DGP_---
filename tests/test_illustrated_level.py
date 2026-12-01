@@ -105,7 +105,8 @@ class IllustratedStageTests(unittest.TestCase):
         self.assertAlmostEqual(self.player.bottom, 35, delta=2)
 
     def test_ceiling_sources_start_colored_and_support_extraction_and_reset(self):
-        sources = [source for source in self.level.color_sources if getattr(source, 'sprite_name', None)]
+        sources = [source for source in self.level.color_sources
+                   if getattr(source, 'sprite_name', None) not in (None, 'sprout')]
         self.assertEqual(len(sources), 2)
         for source in sources:
             self.player.color = None
@@ -373,6 +374,22 @@ class IllustratedStageTests(unittest.TestCase):
                 finally:
                     third.rest -= lift
                     self.level.reset()
+
+    def test_green_sprout_waits_on_the_cliff_the_first_vine_climbs_to(self):
+        sprout = next(s for s in self.level.color_sources if getattr(s, 'sprite_name', None) == 'sprout')
+        vine = self.level.vines[0]
+        self.assertEqual(sprout.required_color, 'green')
+        # On the cliff top, to the right of where the vine arrives.
+        cliff = [p for p in self.level.platforms if p.left <= sprout.x < p.right and 430 < p.top < 450]
+        self.assertTrue(cliff)
+        self.assertGreater(sprout.x, vine.stem_right)
+        self.player.x, self.player.y = sprout.x - 40, cliff[0].top + self.player.FOOT_OFFSET
+        self.player.color = None
+        self.assertTrue(self.colors.interact_at(sprout.x, sprout.y, self.level, self.player))
+        self.assertEqual(self.player.color, 'green')
+        self.assertFalse(sprout.active)
+        self.level.reset()
+        self.assertTrue(sprout.active)
 
     def test_dormant_lift_vine_is_a_sprout_but_is_used_from_on_top_of_its_mat(self):
         for vine in self.level.lift_vines:

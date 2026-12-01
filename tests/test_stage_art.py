@@ -134,8 +134,8 @@ class ColorHintTests(unittest.TestCase):
         return sorted(hint[0] for hint in self.art.color_hints())
 
     def test_every_color_object_sparks_in_its_own_color(self):
-        # Three sources, two frozen waters, two unlit yellow switches.
-        self.assertEqual(self.colors(), ['blue'] * 4 + ['yellow'] * 3)
+        # Four sources (one green), two frozen waters, two unlit yellow switches.
+        self.assertEqual(self.colors(), ['blue'] * 4 + ['green'] + ['yellow'] * 3)
         self.assertTrue(all(color in self.art.motes for color in self.colors()))
 
     def test_filled_receivers_stop_sparking_but_sources_keep_offering(self):
@@ -143,4 +143,4 @@ class ColorHintTests(unittest.TestCase):
         for water in self.level.water:
             water.has_blue = True
         self.level.color_sources[0].has_blue = False
-        self.assertEqual(self.colors(), ['blue', 'blue', 'yellow', 'yellow'])
+        self.assertEqual(self.colors(), ['blue', 'blue', 'green', 'yellow', 'yellow'])

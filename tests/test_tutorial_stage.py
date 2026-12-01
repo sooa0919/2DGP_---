@@ -193,7 +193,7 @@ class TutorialStageTests(unittest.TestCase):
         self.tap(pico2d.SDLK_s)
         self.tick(30)
         # The diamond was already emptied, so that goal ticks off right after.
-        self.assertEqual(level.objective(), '얼음벽을 클릭해 파랑 주기')
+        self.assertEqual(level.objective(), '얼음벽에 파랑 부여하기')
 
     def test_route_ticks_every_goal_in_order(self):
         seen = []
