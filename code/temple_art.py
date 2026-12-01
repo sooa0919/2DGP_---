@@ -199,7 +199,7 @@ class TempleArt(StageArt):
         mixer = self.level.mixer
         self.place(self.mixer[bool(mixer.slots) or self.vivid], T.MIXER, camera_x, camera_y)
         bob = 2 * math.sin(self.time * 2.2)
-        if len(mixer.slots) == 2:
+        if mixer.blended:
             # The two colors swirl together in the bowl.
             age = mixer.mixed_age or 0.0
             grow = min(1.0, age / .4)
@@ -211,10 +211,10 @@ class TempleArt(StageArt):
                 if t > 0:
                     sx = mixer.left + cx + (self.MIXER_BOWL[0] - cx) * (1 - t)
                     self.sized(self.orbs[color], sx, mixer.bottom + cy + 6, 24, 24, camera_x, camera_y, t)
-        elif mixer.slots:
-            cx, cy = self.MIXER_CUPS[0]
-            self.sized(self.orbs[mixer.slots[0]], mixer.left + cx, mixer.bottom + cy + 6 + bob, 24, 24,
-                       camera_x, camera_y)
+        else:
+            for (cx, cy), color in zip(self.MIXER_CUPS, mixer.slots):  # Each color in its own cup.
+                self.sized(self.orbs[color], mixer.left + cx, mixer.bottom + cy + 6 + bob, 24, 24,
+                           camera_x, camera_y)
 
     def draw_altar(self, camera_x, camera_y):
         altar = self.level.altar

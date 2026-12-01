@@ -1,7 +1,7 @@
 """A single convertible color shared by the player and compatible devices."""
 import pico2d
 
-from .colors import name as color_name
+from .colors import is_mix, name as color_name
 from .settings import SCREEN_HEIGHT, SCREEN_WIDTH
 
 
@@ -84,6 +84,9 @@ class ColorSystem:
         elif event.type == pico2d.SDL_KEYDOWN and event.key in (pico2d.SDLK_1, pico2d.SDLK_2, pico2d.SDLK_3):
             if getattr(player, 'relic', None) is not None:
                 self.refuse('relic', player.color, None, '성물의 색은 바꿀 수 없어요.')
+            elif is_mix(player.color):
+                # A mix would fall apart into one color: keep it (the mixer can take it back).
+                self.refuse('mixed', player.color, None, '섞인 색은 바꿀 수 없어요.')
             elif player.color is not None:
                 color = self.KEY_COLORS[event.key]
                 changed = color != player.color

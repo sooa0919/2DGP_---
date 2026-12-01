@@ -1,6 +1,8 @@
 """Devices of the temple, the last stage.
 
 * Mixer: takes up to two different colors and gives them back as one mix.
+  A mix put back into an empty mixer comes apart into its two colors, so a
+  wrong mix never locks colors away.
 * RelicPedestal: holds one of the three relic colors. A color taken from it
   is marked as that relic's (player.relic) and is the only one the altar
   accepts; it may also be put back on its own pedestal.
@@ -36,13 +38,18 @@ class Mixer(Box):
     def reset(self):
         self.slots = []
         self.animation_time = 0.0
-        self.mixed_age = None  # Time since the second color went in and the two blended.
+        self.mixed_age = None  # Time since the two colors blended; None while apart.
+
+    @property
+    def blended(self):
+        return self.mixed_age is not None
 
     @property
     def stored_color(self):
-        if len(self.slots) == 2:
+        """What a click takes: the mix once blended, else the last color put in."""
+        if self.blended:
             return mix(*self.slots)
-        return self.slots[0] if self.slots else None
+        return self.slots[-1] if self.slots else None
 
     @property
     def required_color(self):
@@ -56,8 +63,11 @@ class Mixer(Box):
     def can_exchange(self, player):
         if player.color is None:
             return bool(self.slots)
-        return (getattr(player, 'relic', None) is None and not is_mix(player.color)
-                and len(self.slots) < self.MAX and player.color not in self.slots)
+        if getattr(player, 'relic', None) is not None:
+            return False
+        if is_mix(player.color):
+            return not self.slots  # A mix goes back into an empty mixer, to be split.
+        return len(self.slots) < self.MAX and player.color not in self.slots
 
     def refusal(self, player):
         if player.color is None:
@@ -69,15 +79,23 @@ class Mixer(Box):
     def exchange(self, player):
         if player.color is None:
             color = self.stored_color
-            self.slots.clear()
+            if self.blended:
+                self.slots.clear()
+            else:
+                self.slots.pop()
             self.mixed_age = None
             player.color = color
             return 'reclaim', color
         color = player.color
-        self.slots.append(color)
         player.color = None
+        if is_mix(color):
+            # A mix put back comes apart: one color in each cup, taken out one by one.
+            self.slots = list(parts(color))
+            self.mixed_age = None
+            return 'give', color
+        self.slots.append(color)
         if len(self.slots) == 2:
-            self.mixed_age = 0.0
+            self.mixed_age = 0.0  # Two different colors blend at once.
         return 'give', color
 
 

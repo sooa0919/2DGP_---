@@ -232,6 +232,20 @@ class TempleTests(unittest.TestCase):
         self.assertTrue(self.click(mixer))
         self.assertEqual(player.color, 'green+yellow')
         self.assertEqual(mixer.slots, [])
+        # A mix cannot be switched away into one color...
+        player.color = 'green+yellow'
+        self.switch(pico2d.SDLK_1)
+        self.assertEqual(player.color, 'green+yellow')
+        self.assertEqual(self.colors.refusal[0], 'mixed')
+        # ...but put back into the empty mixer it comes apart, one color at a time.
+        self.assertTrue(self.click(mixer))
+        self.assertEqual(mixer.slots, ['green', 'yellow'])
+        self.assertTrue(self.click(mixer))
+        self.assertEqual(player.color, 'yellow')
+        player.color = None
+        self.assertTrue(self.click(mixer))
+        self.assertEqual(player.color, 'green')
+        player.color = None
         # A single color comes back as it went in.
         player.color = 'blue'
         self.click(mixer)

@@ -128,7 +128,7 @@ class ColorHUD:
                 if kind == 'needs':
                     self.shake = ((color,), 0.0)
                     self.needed = (color, 0.0)
-                elif kind in ('full', 'relic', 'relic_only') and color is not None:
+                elif kind in ('full', 'relic', 'relic_only', 'mixed') and color is not None:
                     self.shake = ((color,), 0.0)
                 else:
                     self.shake = (COLORS, 0.0)
@@ -209,6 +209,8 @@ class ColorHUD:
         orb.opacify(.35 + .6 * abs(math.sin(self.needed[1] * 7)) if needed else .9)
         orb.draw(x, y, size, size)
         orb.opacify(1.0)
+        if is_mix(self.held) or self.relic is not None:
+            return  # A mix or a relic's color cannot be switched: no keys.
         # The number key that brings this color to the middle.
         key = self.keys[color]
         sx, sy = self.slot_center(slot)
