@@ -40,8 +40,6 @@ class TutorialArt(StageArt):
 
         self.leaf = pair(stage1, 'leaf_0')
         self.lamp = pair(stage1, 'lamp_upper')
-        self.gate = pair(folder, 'gate')
-        self.gate_glow = load_smooth_image(str(folder / 'gate_glow.png'))
         # The pool in its groove: looping while blue, still and gray without it.
         self.pool_frames = [load_smooth_image(str(folder / f'pool_{f}.png')) for f in range(self.POOL_FRAMES)]
         self.pool_gray = load_smooth_image(str(folder / 'pool_gray.png'))
@@ -105,10 +103,6 @@ class TutorialArt(StageArt):
         self.place(self.leaf[self.colored], (l + dx, b + dy, r + dx, t + dy), camera_x, camera_y)
         self.place(self.lamp[level.lamp.active or self.colored], T.LAMP, camera_x, camera_y)
         self.draw_pillars(camera_x, camera_y)
-        self.place(self.gate[self.colored], T.GATE, camera_x, camera_y)
-        self.gate_glow.opacify(.75 + .2 * math.sin(self.time * 2.2))
-        self.place(self.gate_glow, T.GATE, camera_x, camera_y)
-        self.gate_glow.opacify(1.0)
         self.draw_sprouts(camera_x, camera_y)
         self.draw_vines(camera_x, camera_y)
 

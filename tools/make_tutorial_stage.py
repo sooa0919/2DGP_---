@@ -10,7 +10,6 @@ Writes image/background/tutorial/:
 * pillar_<i>.png / pillar_<i>_gray.png, pillar_gem.png, pillar_glow.png: the
   mossy stone pillars that rise in the light pit, and their lit gem.
 * sprout_green_<f>.png: stage one's blue sprout, with a green orb.
-* gate.png, gate_gray.png, gate_glow.png: the exit arch and its light.
 * vine_stem.png / vine_stem_gray.png: the climbing vine at this stage's height.
 * grass_tufts.json: swaying tufts along the grass.
 Stage one's leaf mat and lamp sprites are reused as they are.
@@ -194,7 +193,7 @@ def ground_tops(rows):
 def grass_tufts(rows):
     rng = random.Random(11)
     pool = T.pool_polygon()
-    avoid = [(pool[0][0] - 10, pool[-1][0] + 10), (T.VINE[0] - 10, T.VINE[2] + 10), (T.GATE[0], T.GATE[2])]
+    avoid = [(pool[0][0] - 10, pool[-1][0] + 10), (T.VINE[0] - 10, T.VINE[2] + 10)]
     tops = ground_tops(rows)
     tufts = []
     x = rng.uniform(4, 20)
@@ -465,61 +464,6 @@ def green_sprouts():
         Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8), 'RGBA').save(OUT / f'sprout_green_{i}.png')
 
 
-def gate():
-    """A stone arch with ivy and a keystone gem; its light is a separate image."""
-    gl, gb, gr, gt = T.GATE
-    w, h = gr - gl, gt - gb
-    W, H = w * SS, h * SS
-    rng = random.Random(3)
-    image = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-    d = ImageDraw.Draw(image)
-    stone = (178, 170, 154)
-    pillar = 30
-    inner_top = h - 72
-
-    def P(x, y):
-        return x * SS, (h - y) * SS
-
-    def block(pts, shade=0):
-        c = tuple(max(0, min(255, v + shade)) for v in stone)
-        d.polygon([P(*p) for p in pts], fill=c + (255,), outline=INK + (255,))
-        d.line([P(*pts[0]), P(*pts[1])], fill=(222, 216, 202, 255), width=SS)
-
-    for side in (0, w - pillar):
-        y = 0
-        while y < inner_top:
-            top = min(inner_top, y + rng.uniform(18, 26))
-            block([(side, top), (side + pillar, top), (side + pillar, y), (side, y)], rng.randint(-12, 8))
-            y = top
-    cx, cy = w / 2, inner_top
-    r_out, r_in = w / 2, w / 2 - pillar
-    n = 7
-    for k in range(n):
-        a0, a1 = math.pi * k / n, math.pi * (k + 1) / n
-        pts = [(cx + math.cos(a0) * r_out, cy + math.sin(a0) * r_out * 1.05),
-               (cx + math.cos(a1) * r_out, cy + math.sin(a1) * r_out * 1.05),
-               (cx + math.cos(a1) * r_in, cy + math.sin(a1) * r_in),
-               (cx + math.cos(a0) * r_in, cy + math.sin(a0) * r_in)]
-        block(pts, rng.randint(-10, 10) + (12 if k == n // 2 else 0))
-    gx, gy = cx, cy + (r_out + r_in) / 2 + 2
-    d.polygon([P(gx, gy + 9), P(gx + 7, gy), P(gx, gy - 9), P(gx - 7, gy)], fill=(255, 214, 92, 255),
-              outline=INK + (255,))
-    for k in range(9):
-        lx, ly = 4 + rng.uniform(-3, 10), inner_top + 20 - k * 13
-        d.ellipse([*P(lx - 6, ly + 4), *P(lx + 6, ly - 4)], fill=GRASS + (255,), outline=INK + (255,))
-    image = image.resize((w, h), Image.LANCZOS)
-    image.save(OUT / 'gate.png')
-    gray(image).save(OUT / 'gate_gray.png')
-    glow = Image.new('L', (W, H), 0)
-    gd = ImageDraw.Draw(glow)
-    gd.rectangle([*P(pillar, inner_top), *P(w - pillar, 0)], fill=255)
-    gd.ellipse([*P(cx - r_in, cy + r_in), *P(cx + r_in, cy - r_in)], fill=255)
-    glow = glow.filter(ImageFilter.GaussianBlur(8 * SS))
-    light = Image.new('RGBA', (W, H), (255, 236, 180, 0))
-    light.putalpha(glow.point(lambda v: v * 210 // 255))
-    light.resize((w, h), Image.LANCZOS).save(OUT / 'gate_glow.png')
-
-
 def vine_stem():
     left, bottom, right, top = T.VINE
     image = saturate(make_vines.make_stem(round(top - bottom), seed=21))
@@ -540,7 +484,6 @@ def main():
             gray(frame).save(OUT / 'pool_gray.png')  # Still, and gray, without blue.
     pillars()
     green_sprouts()
-    gate()
     vine_stem()
 
 

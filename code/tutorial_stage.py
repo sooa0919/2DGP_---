@@ -7,7 +7,7 @@ previews/, not copied exactly):
 2. Blue: take blue from a pool so it freezes into a bridge.
 3. Switching: holding blue, a lamp asks for yellow; press 3 to switch.
 4. Yellow: the lit lamp raises mossy stone pillars out of a pit.
-5. Green: take green from a sprout, grow a vine and climb to the exit gate.
+5. Green: take green from a sprout, grow a vine and climb on to the way out.
 
 The ground is one soft outline with rounded edges (traced from the red
 line in previews/), walked like stage one's terrain: its collision is
@@ -66,7 +66,7 @@ LIGHT_PILLARS = ((2450, 225, 2545), (2600, 260, 2695), (2750, 295, 2840))
 PIT_FLOOR = 24
 SPROUT = (2990, 334)  # Orb centre of the green sprout.
 VINE = (3330, GREEN_LEDGE[1], 3400, HIGH_LEDGE[1])  # Stem left, bottom, stem right, top.
-GATE = (3790, HIGH_LEDGE[1], 3930, 690)  # The exit arch.
+EXIT = (3790, HIGH_LEDGE[1], 3930)  # The open stretch of the high ledge where the stage ends.
 
 
 def _rounded(corners):
@@ -206,8 +206,8 @@ class TutorialStage(SpanTerrain, Level):
         self.stage_number = 0
         self.width, self.height = WIDTH, HEIGHT
         self.spawn = (100.0, float(GROUND))
-        gate_left, _, gate_right, _ = GATE
-        self.end_x = (gate_left + gate_right) / 2 - 20
+        exit_left, _, exit_right = EXIT
+        self.end_x = (exit_left + exit_right) / 2 - 20
         self.objects = []
         self.platforms = terrain_spans(terrain_rows())
         self.index_terrain(self.platforms)
@@ -343,7 +343,7 @@ class TutorialStage(SpanTerrain, Level):
         ('덩굴 새싹에 초록 부여하기', lambda self, p: self.vines[0].active),
         ('덩굴을 타고 높은 곳으로 오르기',
          lambda self, p: self.stood_on_vine and p.grounded and p.bottom >= HIGH_LEDGE[1] - 4),
-        ('돌문으로 들어가기', lambda self, p: self.complete),
+        ('숲 안쪽으로 나아가기', lambda self, p: self.complete),
     )
 
     @property
@@ -376,5 +376,5 @@ class TutorialStage(SpanTerrain, Level):
         return self.goals[self.goal_index] if self.goal_index < len(self.GOALS) else ''
 
     def at_end(self, player):
-        _, gate_bottom, _, _ = GATE
-        return player.grounded and player.x >= self.end_x and player.bottom >= gate_bottom - 4
+        _, ledge, _ = EXIT
+        return player.grounded and player.x >= self.end_x and player.bottom >= ledge - 4

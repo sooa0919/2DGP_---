@@ -68,7 +68,7 @@ class TutorialStageTests(unittest.TestCase):
         self.assertTrue(self.player.grounded)
         self.assertAlmostEqual(self.player.bottom, bottom, delta=2)
 
-    def test_whole_route_teaches_each_section_and_reaches_the_gate(self):
+    def test_whole_route_teaches_each_section_and_reaches_the_way_out(self):
         level = self.level
         # 1. Controls: two steps up, onto the leaf mat, drop through it with S.
         self.walk(520, jump_when_blocked=True)
@@ -97,7 +97,7 @@ class TutorialStageTests(unittest.TestCase):
         for x, top in ((2495, 225), (2645, 260), (2795, 295), (2900, 300)):
             self.hop(x)
             self.at(top)
-        # 5. Green: take it from the sprout, grow the vine, climb to the gate.
+        # 5. Green: take it from the sprout, grow the vine, climb to the way out.
         self.walk(2990)
         self.assertTrue(self.click(2990, 334))
         self.walk(3290)
@@ -249,7 +249,7 @@ class TutorialStageTests(unittest.TestCase):
             if not seen or seen[-1] != self.level.goal_index:
                 seen.append(self.level.goal_index)
         self.level.advance_goals = watch
-        self.test_whole_route_teaches_each_section_and_reaches_the_gate()
+        self.test_whole_route_teaches_each_section_and_reaches_the_way_out()
         # Only ever forward, and through to the end (two can finish in one frame).
         self.assertEqual(seen, sorted(seen))
         self.assertEqual(seen[-1], len(self.level.GOALS))
