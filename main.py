@@ -31,6 +31,26 @@ def scene_position(camera, level):
     return camera.view_position(*(effect.shake_offset if effect else (0, 0)))
 
 
+def stage_order():
+    from code.illustrated_level import IllustratedLevel
+    from code.temple_stage import TempleStage
+    return [Level, IllustratedLevel, TempleStage]
+
+
+def stage_jump(event, level):
+    """The stage to jump to for a < (previous) or > (next) key, else None."""
+    if event.type != pico2d.SDL_KEYDOWN:
+        return None
+    step = {pico2d.SDLK_COMMA: -1, pico2d.SDLK_LESS: -1,
+            pico2d.SDLK_PERIOD: 1, pico2d.SDLK_GREATER: 1}.get(event.key)
+    if step is None:
+        return None
+    order = stage_order()
+    here = next((i for i, kind in enumerate(order) if type(level) is kind), 0)
+    target = here + step
+    return order[target] if 0 <= target < len(order) else None
+
+
 def running_step(music, background, player, footing):
     """A footstep: its sound, and while running, dust and grass kicked up behind."""
     def step():
@@ -162,6 +182,14 @@ def main():
                         if tutorial:
                             tutorial.pressed.clear()
                             tutorial.mouse_pos = None
+                        continue
+                    jump = stage_jump(event, level)
+                    if jump is not None:
+                        # < and > hop between stages, for checking each one quickly.
+                        next_level = jump
+                        player.keys.clear()
+                        colors.left_down = False
+                        loading = StageWipe()
                         continue
                     if player.waking_up:
                         continue
