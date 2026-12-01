@@ -2,6 +2,7 @@ import pico2d
 import json
 from .display import load_smooth_image
 
+from .colors import MIXES, file_key
 from .settings import GROUND_HEIGHT, IMAGE_ROOT, SCREEN_HEIGHT, WORLD_WIDTH
 
 # Brighter, more saturated copies of the character sheets (same layout and
@@ -59,6 +60,13 @@ class Player:
                 for state in ('idle', 'run', 'jump')}
             sheets['fall'] = sheets['jump']
             self.color_images[color] = sheets
+        # Mixed colors from the temple's mixer: one color fading into the other.
+        for color in MIXES:
+            key = file_key(color)
+            sheets = {state: load_smooth_image(str(CHARACTER_ART / state / f'{state}_{key}.png'))
+                      for state in ('idle', 'run', 'jump')}
+            sheets['fall'] = sheets['jump']
+            self.color_images[color] = sheets
         wake_image = load_smooth_image(str(CHARACTER_ART / 'wake_up.png'))
         self.wake_info = json.loads((IMAGE_ROOT / 'character/wake_up.json').read_text(encoding='utf-8'))
         for sheets in (self.gray_images, *self.color_images.values()):
@@ -66,6 +74,9 @@ class Player:
         self.waking_up = False
         self.wake_time = 0.0
         self.has_blue = getattr(level, 'starting_blue', False)
+        # Which relic pedestal the held color came from (the temple), if any:
+        # only that color may go into the final altar.
+        self.relic = None
         self.x = 200.0
         self.y = GROUND_HEIGHT + self.DRAW_SIZE / 2
         self.keys = set()
@@ -161,6 +172,7 @@ class Player:
         self.level = level
         level.reset()
         self.has_blue = getattr(level, 'starting_blue', False)
+        self.relic = None
         self.x, floor = level.spawn
         self.y = floor + self.DRAW_SIZE / 2
         self.velocity_y = 0.0
@@ -398,6 +410,17 @@ class Player:
     @has_blue.setter
     def has_blue(self, value):
         self.color = 'blue' if value else None
+
+    @property
+    def color(self):
+        return self._color
+
+    @color.setter
+    def color(self, value):
+        # A relic's color is that relic's only while it is held unchanged.
+        if value != getattr(self, '_color', None):
+            self.relic = None
+        self._color = value
 
     BOUNCE_TIME = .34
     BOUNCE_HEIGHT = 46

@@ -60,7 +60,8 @@ class ForestLighting:
                           camera_x, camera_y)
     def draw_player_glow(self, player, camera_x, camera_y, time):
         # The player's actual color remains independent of the map preview.
-        color = player.color if player.color in ('blue', 'green', 'yellow') else 'white'
+        held = (player.color or '').split('+')[0]  # A mix glows in its first color.
+        color = held if held in ('blue', 'green', 'yellow') else 'white'
         y = (player.bottom + player.top) / 2
         pulse = 1 + .04 * math.sin(time*1.8)
         self.glow(player.x, y, color, 180, .32*pulse, camera_x, camera_y)

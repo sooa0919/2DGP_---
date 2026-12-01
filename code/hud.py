@@ -11,6 +11,7 @@ question mark bubble over the character's head.
 """
 import math
 
+from .colors import MIXES, file_key, is_mix, parts
 from .display import load_smooth_image
 from .settings import FONT_BOLD_PATH, FONT_PATH, IMAGE_ROOT, SCREEN_HEIGHT, SCREEN_WIDTH
 
@@ -42,7 +43,9 @@ class ColorHUD:
         self.goals = GoalPanel(level) if level is not None else None
         self.socket = load_smooth_image(str(folder / 'hud_socket.png'))
         self.big_socket = load_smooth_image(str(folder / 'hud_socket_big.png'))
-        self.orbs = {c: load_smooth_image(str(folder / f'hud_orb_{c}.png')) for c in COLORS}
+        self.orbs = {c: load_smooth_image(str(folder / f'hud_orb_{file_key(c)}.png')) for c in COLORS + MIXES}
+        # Around the middle socket while the held color is a relic's.
+        self.relic_ring = load_smooth_image(str(folder / 'hud_relic_ring.png'))
         self.halos = {c: load_smooth_image(str(folder / f'hud_halo_{c}.png')) for c in COLORS}
         self.keys = {c: load_smooth_image(str(folder / f'hud_key_{i + 1}.png')) for i, c in enumerate(COLORS)}
         self.question_image = load_smooth_image(str(folder / 'hud_question.png'))
@@ -58,6 +61,8 @@ class ColorHUD:
         self.question = None  # Age of the puzzled bubble over the character's head.
         self.head = None  # World point just above the character's head.
         self.places = {}  # Color -> its orb's (x, y, size) as drawn, gliding to its slot.
+        self.relic = None  # The held color's relic, if it came from one.
+        self.relic_age = 0.0
 
     @property
     def center(self):
@@ -79,7 +84,8 @@ class ColorHUD:
         """Each color's slot: the held one in the middle, the others either side in key order."""
         if self.held is None:
             return {}
-        others = [c for c in COLORS if c != self.held]
+        # A mix shows the two colors it is made of either side.
+        others = list(parts(self.held)) if is_mix(self.held) else [c for c in COLORS if c != self.held]
         return {self.held: 0, others[0]: -1, others[1]: 1}
 
     @property
@@ -100,6 +106,10 @@ class ColorHUD:
                 self.pop_age = 0.0  # The first color pops into the middle.
                 self.places = {}
             self.held = player.color
+        relic = getattr(player, 'relic', None)
+        if relic != self.relic:
+            self.relic, self.relic_age = relic, 0.0
+        self.relic_age += dt
         # Orbs glide toward their slots, growing into the middle or shrinking out.
         follow = 1 - math.exp(-self.SLIDE_RATE * max(dt, 0))
         for color, slot in self.slots().items():
@@ -111,14 +121,14 @@ class ColorHUD:
             self.refusal_serial = serial
             if colors.refusal is not None:
                 kind, color, point = colors.refusal
-                if kind in ('needs', 'full') and player.color is not None:
+                if kind in ('needs', 'full', 'relic', 'relic_only') and player.color is not None:
                     # Tried to give a color that does not fit, or to something
                     # that already holds one: the character is puzzled.
                     self.question = 0.0
                 if kind == 'needs':
                     self.shake = ((color,), 0.0)
                     self.needed = (color, 0.0)
-                elif kind == 'full' and color is not None:
+                elif kind in ('full', 'relic', 'relic_only') and color is not None:
                     self.shake = ((color,), 0.0)
                 else:
                     self.shake = (COLORS, 0.0)
@@ -179,13 +189,21 @@ class ColorHUD:
         orb = self.orbs[color]
         if slot == 0:
             pulse = .5 + .5 * math.sin(self.time * 2.4)
-            halo = self.halos[color]
-            halo.opacify(.4 + .2 * pulse)
             glow = self.HALO * size / self.ORB
-            halo.draw(x, y, glow, glow)
-            halo.opacify(1.0)
+            for part in parts(color):  # A mix glows in both its colors.
+                halo = self.halos[part]
+                halo.opacify((.4 + .2 * pulse) / len(parts(color)) ** .5)
+                halo.draw(x, y, glow, glow)
+                halo.opacify(1.0)
             size *= self.pop(self.pop_age / self.POP_TIME)
             orb.draw(x, y + 1.2 * math.sin(self.time * 2.4), size, size)
+            if self.relic is not None:
+                # A relic's color: a slowly turning golden ring around the socket.
+                ring = self.relic_ring
+                ring.opacify(min(1.0, self.relic_age / .3))
+                ring_size = self.BIG * 1.12 * self.pop(self.relic_age / self.POP_TIME)
+                ring.rotate_draw(self.time * .4, x, y, ring_size, ring_size)
+                ring.opacify(1.0)
             return
         needed = self.needed is not None and self.needed[0] == color
         orb.opacify(.35 + .6 * abs(math.sin(self.needed[1] * 7)) if needed else .9)

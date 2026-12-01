@@ -1,6 +1,7 @@
 """A single convertible color shared by the player and compatible devices."""
 import pico2d
 
+from .colors import name as color_name
 from .settings import SCREEN_HEIGHT, SCREEN_WIDTH
 
 
@@ -23,8 +24,11 @@ class ColorSystem:
         self.notice = ''
         # Why the last click or key did nothing, for the HUD to show without
         # words: (kind, color, world point). Kinds: 'empty' (no color to
-        # switch), 'locked', 'full' (both already hold a color) and 'needs'
-        # (the target wants `color`). The serial changes on each refusal.
+        # switch), 'locked', 'full' (both already hold a color), 'needs'
+        # (the target wants `color`), 'relic' (a relic's color is held: it
+        # cannot be switched or given to anything but the altar) and
+        # 'relic_only' (the altar wants a relic's `color`, not any `color`).
+        # The serial changes on each refusal.
         self.refusal = None
         self.refusal_serial = 0
 
@@ -41,6 +45,11 @@ class ColorSystem:
 
     @classmethod
     def can_exchange(cls, target, player):
+        # Temple devices (mixer, relic pedestals, altar) decide for themselves.
+        if hasattr(target, 'exchange'):
+            return target.can_exchange(player)
+        if getattr(player, 'relic', None) is not None:
+            return False  # A relic's color only goes to the altar (or back home).
         stored = cls.stored_color(target)
         required = getattr(target, 'required_color', 'blue')
         return (player.color is None and stored is not None) or (
@@ -73,7 +82,9 @@ class ColorSystem:
             player.enter_level(level)
             self.reset()
         elif event.type == pico2d.SDL_KEYDOWN and event.key in (pico2d.SDLK_1, pico2d.SDLK_2, pico2d.SDLK_3):
-            if player.color is not None:
+            if getattr(player, 'relic', None) is not None:
+                self.refuse('relic', player.color, None, '성물의 색은 바꿀 수 없어요.')
+            elif player.color is not None:
                 color = self.KEY_COLORS[event.key]
                 changed = color != player.color
                 player.color = color
@@ -97,15 +108,23 @@ class ColorSystem:
                 candidates = list(getattr(level, 'color_sources', [])) + level.water + list(getattr(level, 'devices', []))
                 hit = next((w for w in candidates if self.hits(w, x, y)), None)
                 if hit is not None:
-                    if getattr(hit, 'unlock_stage', 0) > getattr(level, 'progress', 99):
+                    refusal = hit.refusal(player) if hasattr(hit, 'refusal') else None
+                    if refusal is not None:
+                        kind, color = refusal
+                        self.refuse(kind, color, (x, y), '')
+                    elif getattr(hit, 'unlock_stage', 0) > getattr(level, 'progress', 99):
                         self.refuse('locked', None, (x, y), '앞 구간을 먼저 통과하세요.')
+                    elif getattr(player, 'relic', None) is not None and player.color is not None:
+                        self.refuse('relic', player.color, (x, y), '성물의 색은 제단에만 넣을 수 있어요.')
                     elif self.stored_color(hit) is not None and player.color is not None:
                         self.refuse('full', player.color, (x, y), '보유한 색을 먼저 부여하세요.')
                     else:
                         need = getattr(hit, 'required_color', 'blue')
-                        self.refuse('needs', need, (x, y), {'blue': '파랑', 'green': '초록', 'yellow': '노랑'}[need]
-                                    + '이 필요한 장치예요.')
+                        self.refuse('needs', need, (x, y), color_name(need) + '이 필요한 장치예요.')
             return False
+        if hasattr(pool, 'exchange'):
+            action, color = pool.exchange(player)
+            return self._done(action, color, x, y)
         extracting = self.stored_color(pool) is not None
         color = self.stored_color(pool) if extracting else player.color
         if hasattr(pool, 'active'):
@@ -123,9 +142,12 @@ class ColorSystem:
             for part in level.water:
                 if part.color_owner is pool.color_owner:
                     player.resolve_solid_water(part)
-        self.transfer_serial += 1
         action = ('extract' if extracting else 'deposit') if is_source else (
             'reclaim' if extracting else 'give')
+        return self._done(action, color, x, y)
+
+    def _done(self, action, color, x, y):
+        self.transfer_serial += 1
         self.last_transfer = (color, action)
         self.notice = ''
         if self.on_change is not None:

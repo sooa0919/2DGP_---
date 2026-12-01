@@ -185,6 +185,98 @@ def orb(color):
     return finish(image, size)
 
 
+def mixed_orb(first, second):
+    """An orb made in the temple's mixer: one color sweeping into the other,
+    with two motes chasing each other round its middle."""
+    import numpy as np
+    n = 64
+    size = (n, n)
+    body = ellipse(size, (2, 2, n - 2, n - 2))
+    a_base, a_light, a_dark = ORB_COLORS[first]
+    b_base, b_light, b_dark = ORB_COLORS[second]
+    W = n * SS
+    yy, xx = np.mgrid[0:W, 0:W] / SS
+    # Diagonal sweep from the first color (upper left) to the second.
+    t = np.clip(((xx + yy) / (2 * n) - .3) / .4, 0, 1)
+    t = t * t * (3 - 2 * t)
+    shade = np.clip(np.hypot(xx - n * .38, yy - n * .34) / (n * .72), 0, 1) ** 1.1
+    light = np.array(a_light, float) * (1 - t[..., None]) + np.array(b_light, float) * t[..., None]
+    dark = np.array(a_dark, float) * (1 - t[..., None]) + np.array(b_dark, float) * t[..., None]
+    rgb = light * (1 - shade[..., None]) + dark * shade[..., None]
+    sphere = np.zeros((W, W, 4), np.uint8)
+    sphere[..., :3] = rgb.astype(np.uint8)
+    sphere[..., 3] = 255
+    image = Image.new('RGBA', (W, W), (0, 0, 0, 0))
+    image.paste(Image.fromarray(sphere, 'RGBA'), (0, 0), body)
+    detail = Image.new('RGBA', image.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(detail)
+    c = n / 2
+
+    def P(x, y):
+        return x * SS, y * SS
+
+    # Two comma-shaped motes swirling around the centre, one of each color.
+    for k, (color, glow) in enumerate(((a_light, a_base), (b_light, b_base))):
+        turn = k * math.pi
+        pts = []
+        for j in range(18):
+            u = j / 17
+            ang = turn + u * 2.4
+            r = 6 + 9 * u
+            pts.append(P(c + math.cos(ang) * r, c + math.sin(ang) * r))
+        d.line(pts, fill=tuple(glow) + (230,), width=round(4.5 * SS), joint='curve')
+        d.line(pts, fill=(255, 255, 255, 150), width=round(1.6 * SS), joint='curve')
+        hx, hy = c + math.cos(turn) * 6, c + math.sin(turn) * 6
+        d.ellipse([*P(hx - 4, hy - 4), *P(hx + 4, hy + 4)], fill=tuple(color) + (255,), outline=INK + (200,))
+    for sx, sy, r in ((47, 16, 3.6), (16, 46, 2.6)):
+        d.polygon([P(sx, sy - r), P(sx + r * .25, sy - r * .25), P(sx + r, sy), P(sx + r * .25, sy + r * .25),
+                   P(sx, sy + r), P(sx - r * .25, sy + r * .25), P(sx - r, sy), P(sx - r * .25, sy - r * .25)],
+                  fill=(255, 255, 245, 235))
+    clipped = Image.new('RGBA', image.size, (0, 0, 0, 0))
+    clipped.paste(detail, (0, 0), ImageChops.multiply(detail.getchannel('A'), body))
+    image.alpha_composite(clipped)
+    gloss = ellipse(size, (10, 6, 34, 22)).filter(ImageFilter.GaussianBlur(2.5 * SS))
+    paint(image, (255, 255, 255), ImageChops.multiply(gloss, body), 120)
+    paint(image, (255, 255, 255), ellipse(size, (14, 9, 22, 15)), 235)
+    paint(image, INK, ring(body, SS // 2 + 1))
+    return finish(image, size)
+
+
+GOLD, GOLD_LIGHT, GOLD_DARK = (232, 184, 72), (255, 236, 160), (170, 118, 36)
+
+
+def relic_ring():
+    """A golden ring set with small leaves and sparkles: around the HUD's
+    middle socket while the held color is a relic's."""
+    n = 72
+    size = (n, n)
+    image = Image.new('RGBA', (n * SS, n * SS), (0, 0, 0, 0))
+    outer = ellipse(size, (3, 3, n - 3, n - 3))
+    inner = ellipse(size, (8, 8, n - 8, n - 8))
+    band = ImageChops.subtract(outer, inner)
+    paint(image, GOLD, band)
+    paint(image, GOLD_LIGHT, ImageChops.subtract(band, ImageChops.offset(band, SS, SS)), 230)
+    paint(image, GOLD_DARK, ImageChops.subtract(band, ImageChops.offset(band, -SS, -SS)), 200)
+    paint(image, INK, ring(outer, SS // 2 + 1))
+    paint(image, INK, ring(ImageChops.invert(inner), SS // 2 + 1), 200)
+    d = ImageDraw.Draw(image)
+    c = n / 2
+    for k in range(4):  # Diamond studs at the quarters, sparkles between.
+        a = k * math.pi / 2
+        x, y = c + math.cos(a) * (c - 5.5), c + math.sin(a) * (c - 5.5)
+        r = 3.6
+        d.polygon([(x * SS, (y - r) * SS), ((x + r * .7) * SS, y * SS), (x * SS, (y + r) * SS),
+                   ((x - r * .7) * SS, y * SS)], fill=(255, 250, 225, 255), outline=INK + (255,))
+        a += math.pi / 4
+        x, y = c + math.cos(a) * (c - 1.5), c + math.sin(a) * (c - 1.5)
+        r = 4.2
+        d.polygon([(x * SS, (y - r) * SS), ((x + r * .22) * SS, (y - r * .22) * SS), ((x + r) * SS, y * SS),
+                   ((x + r * .22) * SS, (y + r * .22) * SS), (x * SS, (y + r) * SS),
+                   ((x - r * .22) * SS, (y + r * .22) * SS), ((x - r) * SS, y * SS),
+                   ((x - r * .22) * SS, (y - r * .22) * SS)], fill=(255, 248, 200, 240))
+    return finish(image, size)
+
+
 def halo(color):
     size = (80, 80)
     image = Image.new('RGBA', (size[0] * SS, size[1] * SS), (0, 0, 0, 0))
@@ -293,6 +385,10 @@ def main():
     for color in ORB_COLORS:
         orb(color).save(FOLDER / f'hud_orb_{color}.png')
         halo(color).save(FOLDER / f'hud_halo_{color}.png')
+    from itertools import combinations
+    for first, second in combinations(ORB_COLORS, 2):
+        mixed_orb(first, second).save(FOLDER / f'hud_orb_{first}_{second}.png')
+    relic_ring().save(FOLDER / 'hud_relic_ring.png')
     for n in '123':
         keycap(n, 40, False).save(FOLDER / f'hud_key_{n}.png')
     bubble('?').save(FOLDER / 'hud_question.png')

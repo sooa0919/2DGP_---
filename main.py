@@ -13,6 +13,7 @@ from code.player import Player
 from code.tutorial_stage import TutorialStage as Level
 from code.tutorial import Tutorial
 from code.color_system import ColorSystem
+from code.colors import parts
 from code.settings import SCREEN_HEIGHT, SCREEN_WIDTH
 from code.title import TitleScreen
 from code.loading import LoadingScreen
@@ -62,12 +63,13 @@ def color_feedback(music, background, player):
         effects = getattr(background, 'color_effects', None)
         if effects is None:
             return
-        if kind == 'switch':
-            effects.burst(color, body)
-        elif kind in ('extract', 'reclaim'):
-            effects.transfer(color, point, body)
-        else:
-            effects.transfer(color, body, point)
+        for part in parts(color):  # A mix streams in both its colors.
+            if kind == 'switch':
+                effects.burst(part, body)
+            elif kind in ('extract', 'reclaim'):
+                effects.transfer(part, point, body)
+            else:
+                effects.transfer(part, body, point)
     return changed
 
 
