@@ -127,7 +127,7 @@ def hand_blocks(size, rng, course, short, long, base, spread, mortar):
             dark = tuple(max(0, c - 26) for c in fill)
             d.line([(box[0] + 4 * SS, box[1] + 1.5 * SS), (box[2] - 5 * SS, box[1] + 1.5 * SS)], fill=light, width=SS)
             d.line([(box[0] + 5 * SS, box[3] - 1.5 * SS), (box[2] - 4 * SS, box[3] - 1.5 * SS)], fill=dark, width=SS)
-            if rng.random() < .3:  # A few strokes of hatching.
+            if rng.random() < .1:  # Now and then a few strokes of hatching.
                 hx, hy = rng.uniform(box[0], box[2] - 20 * SS), rng.uniform(box[1] + 6 * SS, box[3] - 6 * SS)
                 for j in range(rng.randint(2, 4)):
                     d.line([(hx + j * 4 * SS, hy + j * SS), (hx + j * 4 * SS + 9 * SS, hy + j * SS - 3 * SS)],
@@ -196,7 +196,7 @@ def stone_layer(mask_img, rng):
     image = Image.fromarray(out, 'RGBA')
     d = ImageDraw.Draw(image)
     ys, xs = np.nonzero(inside[::10, ::10])
-    for _ in range(len(xs) // 40):  # Cracks.
+    for _ in range(len(xs) // 260):  # A few cracks.
         i = rng.randrange(len(xs))
         x, y = xs[i] * 10, ys[i] * 10
         if edge[y, x] < 14 * SS:
@@ -284,17 +284,7 @@ def backwall(rng):
             d.line([P(x0, y0), P(x1, y1)], fill=INK + (120,), width=SS)
         d.arc([*P(cx - r - 22, top + r + 22), *P(cx + r + 22, top - r - 22)], 180, 360, fill=INK + (130,), width=SS)
     for x in columns:
-        col = Image.new('L', image.size, 0)
-        cd = ImageDraw.Draw(col)
-        cd.rectangle([*P(x - 30, 1150), *P(x + 30, floor)], fill=255)
-        cd.rectangle([*P(x - 42, floor + 30), *P(x + 42, floor)], fill=255)  # Base.
-        for top in (640, 760, 900, 1120):
-            cd.rectangle([*P(x - 44, top + 18), *P(x + 44, top)], fill=255)  # Capitals.
-        paint(image, (150, 142, 128), col)
-        for k in (-16, -6, 6, 16):  # Fluting.
-            d.line([P(x + k, 1140), P(x + k, floor + 32)], fill=(118, 110, 98, 255), width=SS)
-        paint(image, (178, 170, 154), ImageChops.subtract(col, ImageChops.offset(col, 3 * SS, 0)), 200)
-        paint(image, INK, outline(col, SS), 200)
+        column(image, d, P, x, floor)
     # The great medallion of the three colors behind the altar.
     mx, my, mr = 1700, 640, 170
     disk = Image.new('L', image.size, 0)
@@ -337,23 +327,252 @@ def backwall(rng):
         d.rectangle([*P(x - 22, top - 20), *P(x + 22, top - 26)], fill=GOLD + (255,))
         emblem(d, ('blue', 'green', 'yellow')[int(x) % 3], x, top - 70, 12, P, GOLD + (255,))
         paint(image, INK, outline(banner, SS))
-    # Urns and rubble along the floor.
-    for x in (250, 640, 1050, 1460, 1990, 2380, 3300):
-        urn = Image.new('L', image.size, 0)
-        ud = ImageDraw.Draw(urn)
-        h = rng.uniform(46, 64)
-        ud.ellipse([*P(x - 22, floor + h * .8), *P(x + 22, floor + 6)], fill=255)
-        ud.rectangle([*P(x - 10, floor + h), *P(x + 10, floor + h * .7)], fill=255)
-        ud.rectangle([*P(x - 14, floor + h + 4), *P(x + 14, floor + h - 2)], fill=255)
-        paint(image, (166, 116, 80), urn)
-        paint(image, (196, 150, 108), ImageChops.subtract(urn, ImageChops.offset(urn, 4 * SS, 0)), 220)
-        d.line([P(x - 20, floor + h * .45), P(x + 20, floor + h * .45)], fill=(120, 80, 54, 255), width=2 * SS)
-        paint(image, INK, outline(urn, SS))
-        for _ in range(3):
-            rx, rr = x + rng.uniform(30, 70) * rng.choice((-1, 1)), rng.uniform(6, 12)
-            d.ellipse([*P(rx - rr, floor + rr * 1.2), *P(rx + rr, floor)], fill=(150, 140, 122, 255), outline=INK + (200,))
-    image = warp(image, 2.5 * SS, 60 * SS, 31)  # Columns and arches waver a little, drawn by hand.
+    props(image, d, P, rng)
     return image.resize((T.WIDTH, T.HEIGHT), Image.LANCZOS)
+
+
+def poly(image, pts, fill, light=None, dark=None, ink=200):
+    """A filled shape in world points, lit on its upper left, shaded on its lower right."""
+    m = Image.new('L', image.size, 0)
+    ImageDraw.Draw(m).polygon(pts, fill=255)
+    paint(image, fill, m)
+    if light:
+        paint(image, light, ImageChops.subtract(m, ImageChops.offset(m, 3 * SS, 3 * SS)), 170)
+    if dark:
+        paint(image, dark, ImageChops.subtract(m, ImageChops.offset(m, -3 * SS, -3 * SS)), 150)
+    if ink:
+        paint(image, INK, outline(m, SS), ink)
+    return m
+
+
+def oval(image, P, cx, cy, rx, ry, fill, light=None, dark=None, ink=200):
+    pts = [P(cx + math.cos(a) * rx, cy + math.sin(a) * ry) for a in (i / 24 * 2 * math.pi for i in range(24))]
+    return poly(image, pts, fill, light, dark, ink)
+
+
+def column(image, d, P, x, floor):
+    """A fluted column, straight and true, rounded by its shading, on a
+    stepped base and under a capital at each vault height."""
+    half = 30
+    shaft = (150, 142, 128)
+    for k in range(12):  # Cylinder shading: light on the left, falling off to the right.
+        u = k / 11
+        t = .5 + .5 * math.cos(math.pi * (u - .3) * 1.1)
+        color = tuple(int(c * (.78 + .32 * t)) for c in shaft)
+        x0 = x - half + 2 * half * k / 12
+        d.rectangle([*P(x0, 1150), *P(x0 + 2 * half / 12 + .5, floor + 34)], fill=color + (255,))
+    for k in (-20, -10, 0, 10, 20):  # Fluting.
+        d.line([P(x + k, 1140), P(x + k, floor + 38)], fill=(112, 104, 92, 200), width=SS)
+        d.line([P(x + k + 2, 1140), P(x + k + 2, floor + 38)], fill=(190, 182, 166, 120), width=SS)
+    d.line([P(x - half, 1150), P(x - half, floor + 34)], fill=INK + (210,), width=SS)
+    d.line([P(x + half, 1150), P(x + half, floor + 34)], fill=INK + (210,), width=SS)
+    # Stepped base.
+    for w, y0, y1 in ((46, floor, floor + 14), (40, floor + 14, floor + 24), (34, floor + 24, floor + 34)):
+        d.rectangle([*P(x - w, y1), *P(x + w, y0)], fill=(162, 154, 138, 255), outline=INK + (210,), width=SS)
+        d.line([P(x - w + 2, y1 - 2), P(x + w - 2, y1 - 2)], fill=(196, 188, 170, 255), width=SS)
+    # A capital at each height a vault can spring from.
+    for top in (640, 760, 900, 1120):
+        d.rectangle([*P(x - 46, top + 20), *P(x + 46, top + 10)], fill=(168, 160, 144, 255), outline=INK + (210,), width=SS)
+        d.polygon([P(x - 40, top + 10), P(x + 40, top + 10), P(x + half, top), P(x - half, top)],
+                  fill=(156, 148, 132, 255), outline=INK + (210,))
+        d.line([P(x - 44, top + 18), P(x + 44, top + 18)], fill=(200, 192, 174, 255), width=SS)
+        for side in (-1, 1):  # Little scrolls at the corners.
+            d.arc([*P(x + side * 40 - 6, top + 10), *P(x + side * 40 + 6, top - 2)], 0, 360, fill=INK + (190,),
+                  width=SS)
+
+
+def urn(image, d, P, x, base, h, body, band):
+    oval(image, P, x, base + 2, 26, 5, (60, 54, 48), ink=0)  # Its shadow.
+    light = tuple(min(255, c + 40) for c in body)
+    dark = tuple(max(0, c - 40) for c in body)
+    oval(image, P, x, base + h * .42, h * .4, h * .42, body, light, dark)
+    poly(image, [P(x - h * .14, base + h * .78), P(x + h * .14, base + h * .78), P(x + h * .11, base + h * .95),
+                 P(x - h * .11, base + h * .95)], body, light, dark)
+    poly(image, [P(x - h * .2, base + h * .95), P(x + h * .2, base + h * .95), P(x + h * .2, base + h),
+                 P(x - h * .2, base + h)], dark, ink=200)
+    poly(image, [P(x - h * .18, base), P(x + h * .18, base), P(x + h * .14, base + h * .08),
+                 P(x - h * .14, base + h * .08)], dark)
+    for side in (-1, 1):  # Handles.
+        d.arc([*P(x + side * h * .3 - 7, base + h * .86), *P(x + side * h * .3 + 7, base + h * .6)],
+              90 if side > 0 else 270, 270 if side > 0 else 450, fill=INK + (220,), width=2 * SS)
+    y = base + h * .45  # A painted band: a zigzag between two lines, and dots.
+    w = h * .38
+    d.line([P(x - w, y + 6), P(x + w, y + 6)], fill=band + (255,), width=SS)
+    d.line([P(x - w, y - 6), P(x + w, y - 6)], fill=band + (255,), width=SS)
+    pts = [P(x - w + 4 + k * 6, y + (4 if k % 2 else -4)) for k in range(int((2 * w - 8) / 6) + 1)]
+    d.line(pts, fill=band + (255,), width=SS)
+    for k in range(-2, 3):
+        d.ellipse([*P(x + k * 8 - 1.5, y - 12), *P(x + k * 8 + 1.5, y - 15)], fill=band + (255,))
+    d.arc([*P(x - h * .3, base + h * .78), *P(x - h * .05, base + h * .2)], 120, 200, fill=(255, 255, 240, 140), width=2 * SS)
+
+
+def statue(image, d, P, x, base):
+    """A robed guardian holding an orb to its chest, on a plinth."""
+    stone, light, dark = (176, 168, 150), (206, 198, 180), (128, 120, 106)
+    poly(image, [P(x - 34, base), P(x + 34, base), P(x + 34, base + 26), P(x - 34, base + 26)], stone, light, dark)
+    d.line([P(x - 30, base + 20), P(x + 30, base + 20)], fill=GOLD + (255,), width=SS)
+    poly(image, [P(x - 26, base + 26), P(x + 26, base + 26), P(x + 16, base + 120), P(x - 16, base + 120)], stone, light, dark)
+    for k in (-14, -5, 5, 14):  # Folds of the robe.
+        d.line([P(x + k, base + 30), P(x + k * .6, base + 110)], fill=dark + (255,), width=SS)
+    poly(image, [P(x - 18, base + 120), P(x + 18, base + 120), P(x + 12, base + 138), P(x - 12, base + 138)], stone, light, dark)
+    oval(image, P, x, base + 150, 13, 15, stone, light, dark)  # Hooded head.
+    poly(image, [P(x - 15, base + 146), P(x, base + 170), P(x + 15, base + 146), P(x + 12, base + 160),
+                 P(x - 12, base + 160)], dark, ink=180)
+    oval(image, P, x, base + 92, 11, 11, (196, 188, 172), (230, 224, 208), dark)  # The orb.
+    for side in (-1, 1):  # Hands round it.
+        oval(image, P, x + side * 12, base + 88, 6, 5, stone, light, dark)
+
+
+def lantern(image, d, P, x, ceiling, bottom):
+    for y in range(int(bottom + 46), int(ceiling), 10):  # The chain.
+        d.ellipse([*P(x - 3, y + 6), *P(x + 3, y)], outline=INK + (200,), width=SS)
+    glow = Image.new('L', image.size, 0)
+    ImageDraw.Draw(glow).ellipse([*P(x - 50, bottom + 70), *P(x + 50, bottom - 30)], fill=255)
+    paint(image, (255, 220, 140), glow.filter(ImageFilter.GaussianBlur(18 * SS)), 110)
+    poly(image, [P(x - 14, bottom + 8), P(x + 14, bottom + 8), P(x + 18, bottom + 34), P(x - 18, bottom + 34)],
+         (255, 236, 170), (255, 250, 220), None)
+    for k in (-8, 0, 8):  # Cage bars.
+        d.line([P(x + k * .9, bottom + 8), P(x + k * 1.15, bottom + 34)], fill=GOLD_DARK + (255,), width=SS)
+    poly(image, [P(x - 20, bottom + 34), P(x + 20, bottom + 34), P(x + 8, bottom + 46), P(x - 8, bottom + 46)], GOLD, GOLD_LIGHT, GOLD_DARK)
+    poly(image, [P(x - 16, bottom), P(x + 16, bottom), P(x + 12, bottom + 8), P(x - 12, bottom + 8)], GOLD, GOLD_LIGHT, GOLD_DARK)
+    poly(image, [P(x - 4, bottom - 10), P(x + 4, bottom - 10), P(x, bottom)], GOLD_DARK)
+
+
+def tablet(image, d, P, x, base, color):
+    """A carved stone tablet: lines of writing under a relic's sign."""
+    stone, light, dark = (168, 160, 140), (200, 192, 172), (124, 116, 100)
+    pts = [P(x - 30, base), P(x + 30, base), P(x + 30, base + 70)]
+    pts += [P(x + math.cos(a) * 30, base + 70 + math.sin(a) * 20) for a in (k / 10 * math.pi for k in range(11))]
+    pts += [P(x - 30, base + 70)]
+    poly(image, pts, stone, light, dark)
+    emblem(d, color, x, base + 74, 10, P, dark + (255,))
+    for k in range(4):
+        y = base + 54 - k * 11
+        d.line([P(x - 20, y), P(x - 20 + (36 if k % 2 else 28), y)], fill=dark + (255,), width=SS)
+        for j in range(3):
+            d.line([P(x - 18 + j * 12, y + 3), P(x - 14 + j * 12, y + 3)], fill=dark + (200,), width=SS)
+
+
+def rubble(image, d, P, x, base, rng):
+    """A fallen column drum on its side, and stones round it."""
+    stone, light, dark = (160, 152, 136), (196, 188, 170), (118, 110, 96)
+    m = Image.new('L', image.size, 0)
+    ImageDraw.Draw(m).rounded_rectangle([*P(x - 38, base + 34), *P(x + 30, base)], radius=6 * SS, fill=255)
+    paint(image, stone, m)
+    paint(image, light, ImageChops.subtract(m, ImageChops.offset(m, 0, 3 * SS)), 170)
+    paint(image, INK, outline(m, SS), 200)
+    oval(image, P, x + 30, base + 17, 10, 17, light, ink=200)
+    for k in (8, 17, 26):
+        d.line([P(x - 34, base + k), P(x + 26, base + k)], fill=dark + (255,), width=SS)
+    for _ in range(5):
+        rx, rr = x + rng.uniform(-60, 50), rng.uniform(5, 10)
+        oval(image, P, rx, base + rr * .7, rr, rr * .7, stone, light, dark)
+
+
+def plant(image, d, P, x, base, rng):
+    """A clay pot spilling over with broad leaves."""
+    for _ in range(9):
+        ang = rng.uniform(.35, math.pi - .35)
+        length = rng.uniform(30, 52)
+        tip = (x + math.cos(ang) * length, base + 34 + math.sin(ang) * length)
+        root = (x + math.cos(ang) * 6, base + 36)
+        normal = (-(tip[1] - root[1]), tip[0] - root[0])
+        n = math.hypot(*normal) or 1
+        w = rng.uniform(7, 10)
+        mid = ((tip[0] + root[0]) / 2, (tip[1] + root[1]) / 2)
+        pts = [P(*root), P(mid[0] + normal[0] / n * w, mid[1] + normal[1] / n * w), P(*tip),
+               P(mid[0] - normal[0] / n * w, mid[1] - normal[1] / n * w)]
+        poly(image, pts, MOSS, MOSS_LIGHT, MOSS_DARK, 210)
+        d.line([P(*root), P(*tip)], fill=MOSS_DARK + (255,), width=SS)
+    poly(image, [P(x - 20, base + 38), P(x + 20, base + 38), P(x + 14, base), P(x - 14, base)],
+         (176, 112, 74), (206, 146, 102), (130, 80, 52))
+    poly(image, [P(x - 23, base + 38), P(x + 23, base + 38), P(x + 23, base + 44), P(x - 23, base + 44)],
+         (190, 124, 84), (220, 160, 116))
+
+
+def candles(image, d, P, x, base):
+    for k, (dx, h) in enumerate(((-12, 30), (0, 44), (12, 22))):
+        cx = x + dx
+        glow = Image.new('L', image.size, 0)
+        ImageDraw.Draw(glow).ellipse([*P(cx - 16, base + h + 26), *P(cx + 16, base + h - 6)], fill=255)
+        paint(image, (255, 220, 140), glow.filter(ImageFilter.GaussianBlur(6 * SS)), 150)
+        poly(image, [P(cx - 5, base), P(cx + 5, base), P(cx + 5, base + h), P(cx - 5, base + h)],
+             (240, 232, 210), (255, 252, 240), (200, 190, 168))
+        d.line([P(cx + 3, base + h), P(cx + 3, base + h - 8)], fill=(250, 246, 232, 255), width=2 * SS)  # A drip.
+        poly(image, [P(cx - 3, base + h + 2), P(cx + 3, base + h + 2), P(cx, base + h + 13)], (255, 204, 90), (255, 244, 200), ink=150)
+    oval(image, P, x, base + 1, 24, 4, GOLD, GOLD_LIGHT, GOLD_DARK)
+
+
+def niche(image, d, P, x, y):
+    """An arched recess in the wall with a small vase in it."""
+    pts = [P(x - 26, y), P(x + 26, y), P(x + 26, y + 50)]
+    pts += [P(x + math.cos(a) * 26, y + 50 + math.sin(a) * 26) for a in (k / 10 * math.pi for k in range(11))]
+    pts += [P(x - 26, y + 50)]
+    poly(image, pts, (58, 54, 52), None, None, 200)
+    d.line([P(x - 30, y - 2), P(x + 30, y - 2)], fill=(170, 160, 142, 255), width=3 * SS)
+    urn(image, d, P, x, y, 40, (120, 140, 160), (230, 224, 200))
+
+
+def chest(image, d, P, x, base):
+    wood, light, dark = (140, 92, 56), (174, 122, 78), (100, 62, 36)
+    poly(image, [P(x - 34, base), P(x + 34, base), P(x + 34, base + 34), P(x - 34, base + 34)], wood, light, dark)
+    pts = [P(x - 34, base + 34)] + [P(x + math.cos(a) * 34, base + 34 + math.sin(a) * 14)
+                                    for a in (k / 10 * math.pi for k in range(10, -1, -1))] + [P(x + 34, base + 34)]
+    poly(image, pts, wood, light, dark)
+    for k in (-22, 22):
+        d.rectangle([*P(x + k - 4, base + 47), *P(x + k + 4, base)], fill=GOLD + (255,), outline=INK + (200,))
+    d.rectangle([*P(x - 6, base + 38), *P(x + 6, base + 26)], fill=GOLD_LIGHT + (255,), outline=INK + (220,))
+
+
+def cobweb(d, P, x, y, sx, sy):
+    """Strands from a corner (sx, sy say which way the room opens)."""
+    for k in range(5):
+        a = k / 4 * math.pi / 2
+        d.line([P(x, y), P(x + sx * math.cos(a) * 60, y + sy * math.sin(a) * 60)], fill=(220, 220, 214, 110), width=SS)
+    for r in (18, 34, 50):
+        pts = [P(x + sx * math.cos(k / 4 * math.pi / 2) * r, y + sy * math.sin(k / 4 * math.pi / 2) * r) for k in range(5)]
+        d.line(pts, fill=(220, 220, 214, 100), width=SS)
+
+
+def props(image, d, P, rng):
+    """The temple's furnishings: urns, guardians, lanterns, tablets, plants,
+    candles, a chest, rubble, niches and cobwebs, clear of the devices."""
+    floor, gallery, ledge = T.FLOOR, T.WEST_GALLERY[3], T.FAR_LEDGE[1]
+    warm, cool, sage = (176, 116, 80), (110, 136, 166), (132, 150, 110)
+    for x, y in ((940, 300), (1320, 620), (2350, 300)):
+        niche(image, d, P, x, y)
+    for x, ceiling, bottom in ((700, 900, 760), (1360, 1120, 880), (2060, 1120, 880), (2900, 860, 720)):
+        lantern(image, d, P, x, ceiling, bottom)
+    statue(image, d, P, 72, floor)
+    statue(image, d, P, 1958, floor)
+    urn(image, d, P, 250, floor, 62, warm, (240, 220, 180))
+    plant(image, d, P, 560, floor, rng)
+    urn(image, d, P, 650, floor, 74, cool, (236, 226, 196))
+    rubble(image, d, P, 990, floor, rng)
+    tablet(image, d, P, 1090, floor, 'green')
+    candles(image, d, P, 1478, floor)
+    candles(image, d, P, 1916, floor)
+    urn(image, d, P, 2140, floor, 50, sage, (236, 226, 196))
+    urn(image, d, P, 2565, floor, 44, warm, (240, 220, 180))
+    # The west gallery.
+    plant(image, d, P, 140, gallery, rng)
+    tablet(image, d, P, 520, gallery, 'green')
+    urn(image, d, P, 700, gallery, 58, cool, (236, 226, 196))
+    rubble(image, d, P, 900, gallery, rng)
+    candles(image, d, P, 1040, gallery)
+    # The east gallery and the sanctum behind the seal.
+    urn(image, d, P, 2600, gallery, 52, sage, (236, 226, 196))
+    plant(image, d, P, 2850, gallery, rng)
+    tablet(image, d, P, 3000, gallery, 'yellow')
+    candles(image, d, P, 3100, gallery)
+    chest(image, d, P, 3320, gallery)
+    # The far ledge in the crypt.
+    rubble(image, d, P, 2990, ledge, rng)
+    tablet(image, d, P, 3080, ledge, 'blue')
+    plant(image, d, P, 3330, ledge, rng)
+    for x, y, sx, sy in ((30, 900, 1, -1), (1250, 1120, -1, -1), (1250, 1120, 1, -1), (2150, 860, 1, -1),
+                         (3370, 860, -1, -1), (30, 520, 1, -1), (3370, 520, -1, -1)):
+        cobweb(d, P, x, y, sx, sy)
 
 
 def emblem(d, color, cx, cy, r, P, fill):
@@ -400,7 +619,7 @@ def shape(image, pts, fill, s, light=None, ink=True):
 
 def finish(image, w, h):
     s = image.width / w
-    return warp(image, 1.3 * s, 16 * s, w * 7 + h).resize((w, h), Image.LANCZOS)
+    return warp(image, .6 * s, 16 * s, w * 7 + h).resize((w, h), Image.LANCZOS)
 
 
 def plinth(image, P, s, x0, x1, h, color=STONE):
@@ -418,6 +637,14 @@ def sun_crystal():
                P(cx + half, 30)]
         m = shape(image, pts, (255, 214, 92), s, (255, 246, 200))
         d.line([P(cx + lean, top), P(cx, 30)], fill=(230, 168, 40, 255), width=s)
+    # Small shards at the foot, facets and a carved band on the plinth.
+    for cx, top, half in ((14, 44, 4), (66, 46, 4), (20, 38, 3), (60, 36, 3)):
+        shape(image, [P(cx - half, 28), P(cx, top), P(cx + half, 28)], (255, 224, 120), s, (255, 248, 210))
+    for cx, top in ((40, 104), (25, 78), (56, 84)):
+        d.line([P(cx - 4, 34), P(cx - 1, top - 20)], fill=(255, 250, 225, 200), width=s)
+    for k in range(5):
+        d.line([P(18 + k * 11, 8), P(23 + k * 11, 15)], fill=GOLD_DARK + (255,), width=s)
+        d.line([P(23 + k * 11, 15), P(28 + k * 11, 8)], fill=GOLD_DARK + (255,), width=s)
     return finish(image, w, h)
 
 
@@ -433,6 +660,16 @@ def brazier(lit):
         d.ellipse([*P(24, 84), *P(76, 72)], fill=(255, 196, 90, 255), outline=INK + (255,))
     else:
         d.ellipse([*P(24, 82), *P(76, 72)], fill=(90, 84, 76, 255), outline=INK + (255,))
+    # Three legs, studs round the rim, and a scroll band on the bowl.
+    for x0, x1 in ((34, 22), (66, 78)):
+        d.line([P(x0, 18), P(x1, 2)], fill=INK + (255,), width=4 * s)
+        d.line([P(x0, 18), P(x1, 2)], fill=(150, 128, 96, 255), width=2 * s)
+    for k in range(7):
+        x = 20 + k * 10
+        d.ellipse([*P(x - 2, 76), *P(x + 2, 72)], fill=GOLD_LIGHT + (255,), outline=INK + (200,))
+    for k in range(4):
+        d.arc([*P(28 + k * 12, 68), *P(38 + k * 12, 58)], 0, 300, fill=GOLD_DARK + (255,), width=s)
+    d.line([P(44, 40), P(56, 40)], fill=GOLD + (255,), width=2 * s)
     return finish(image, w, h)
 
 
@@ -472,6 +709,21 @@ def mixer():
     d.line([P(40, 90), P(100, 90)], fill=GOLD + (255,), width=2 * s)
     for k in range(3):  # Swirl carved on the stem.
         d.arc([*P(60, 58 - k * 14), *P(80, 46 - k * 14)], 200, 340, fill=INK + (200,), width=s)
+    # Gold studs round each cup, a band of runes round the bowl, a vine carved up the stem.
+    for x in (24, 116):
+        for k in range(5):
+            a = math.pi * (k + .5) / 5
+            d.ellipse([*P(x + math.cos(a + math.pi) * 18 - 1.5, 100 + 1.5), *P(x + math.cos(a + math.pi) * 18 + 1.5, 100 - 1.5)],
+                      fill=GOLD_LIGHT + (255,))
+    for k in range(6):
+        x = 48 + k * 9
+        d.line([P(x, 86), P(x + 3, 80), P(x + 6, 86)], fill=GOLD_DARK + (255,), width=s)
+    pts = [P(70 + 5 * math.sin(t / 3), 20 + t * 2.4) for t in range(20)]
+    d.line(pts, fill=(108, 140, 70, 255), width=2 * s)
+    for t in (4, 9, 14):
+        x, y = 70 + 5 * math.sin(t / 3), 20 + t * 2.4
+        side = 1 if t % 2 else -1
+        shape(image, [P(x, y), P(x + side * 8, y + 4), P(x + side * 3, y + 8)], (120, 156, 76), s, (164, 194, 104))
     return finish(image, w, h)
 
 
@@ -492,6 +744,17 @@ def altar():
     # A crown of three small spires.
     for x, top in ((40, 168), (90, 188), (140, 168)):
         shape(image, [P(x - 10, 140), P(x + 10, 140), P(x, top)], STONE, s, STONE_TOP)
+    # A cloth runner over the top, carved diamonds along the plinth, candles on its shoulders.
+    cloth = [P(66, 140), P(114, 140), P(112, 98), P(104, 92), P(96, 98), P(90, 92), P(84, 98), P(76, 92), P(68, 98)]
+    shape(image, cloth, (150, 56, 48), s, (190, 88, 74))
+    d.line([P(68, 100), P(112, 100)], fill=GOLD + (255,), width=2 * s)
+    emblem(d, 'yellow', 90, 122, 8, P, GOLD_LIGHT + (255,))
+    for k in range(9):
+        x = 26 + k * 16
+        d.polygon([P(x, 16), P(x + 6, 10), P(x, 4), P(x - 6, 10)], outline=GOLD_DARK + (255,), fill=None)
+    for x in (22, 158):
+        shape(image, [P(x - 4, 140), P(x + 4, 140), P(x + 4, 160), P(x - 4, 160)], (240, 232, 210), s, (255, 252, 240))
+        shape(image, [P(x - 3, 161), P(x + 3, 161), P(x, 171)], (255, 204, 90), s, (255, 244, 200))
     return finish(image, w, h)
 
 
@@ -513,6 +776,12 @@ def seal():
     paint(image, INK, outline(disc, s))
     d.ellipse([*P(1, cy + 25), *P(49, cy - 25)], outline=GOLD + (255,), width=2 * s)
     d.line([P(25, cy + 14), P(25, cy - 14)], fill=(255, 255, 255, 200), width=s)
+    # A carved frame round the door, and runes above and below the seal.
+    d.rectangle([*P(6, h - 6), *P(44, 6)], outline=(120, 108, 88, 255), width=2 * s)
+    for y in (200, 230, 60, 90):
+        for k in range(3):
+            x = 14 + k * 11
+            d.line([P(x, y), P(x + 4, y + 8), P(x + 8, y)], fill=GOLD_DARK + (255,), width=s)
     return finish(image, w, h)
 
 
@@ -535,6 +804,12 @@ def pedestal(color):
     for side in (-1, 1):
         d.line([P(45 + side * 22, 74), P(45 + side * 26, 96), P(45 + side * 18, 108)], fill=INK + (255,), width=5 * s)
         d.line([P(45 + side * 22, 74), P(45 + side * 26, 96), P(45 + side * 18, 108)], fill=GOLD + (255,), width=3 * s)
+    # Fluting on the column, and a small gem at each prong's tip.
+    for x in (32, 40, 50, 58):
+        d.line([P(x, 18), P(x, 58)], fill=(150, 138, 112, 255), width=s)
+    for side in (-1, 1):
+        x, y = 45 + side * 18, 108
+        d.polygon([P(x, y + 5), P(x + 3, y), P(x, y - 5), P(x - 3, y)], fill=ORB[color][0] + (255,), outline=INK + (255,))
     return finish(image, w, h)
 
 
