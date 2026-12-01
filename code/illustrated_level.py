@@ -26,6 +26,7 @@ class IllustratedLevel(Level):
 
     def __init__(self):
         self.name = '색의 숲'
+        self.stage_number = 1
         self.width, self.height = 4096, 1008
         self.spawn = (80.0, 78.0)
         self.end_x, self.end_y = 4020, 827
@@ -214,6 +215,10 @@ class IllustratedLevel(Level):
                 player.velocity_y = 0.0
                 player.grounded = True
         self._place_leaves()
+
+    def objective(self, player):
+        """The current goal, shown under the stage name (top left)."""
+        return '숲 깊은 곳의 출구 찾기'
 
     def at_end(self, player):
         return player.grounded and player.x >= self.end_x and player.bottom >= 815

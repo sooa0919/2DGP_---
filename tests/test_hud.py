@@ -106,6 +106,24 @@ class ColorHUDTests(unittest.TestCase):
         self.hud.question_image.rotate_draw.assert_not_called()
 
 
+class StageBannerTests(unittest.TestCase):
+    def test_top_left_shows_the_stage_and_its_current_goal(self):
+        from code.tutorial_stage import TutorialStage
+        level = TutorialStage()
+        with patch('pico2d.load_image', side_effect=lambda *_: Mock(w=64, h=64)),              patch('pico2d.load_font', side_effect=lambda *_: Mock()):
+            hud = ColorHUD(level)
+            player = Player(level)
+        player.enter_level(level)
+        hud.update(1 / 60, player, ColorSystem())
+        hud.draw(0, 0)
+        title = hud.title_font.draw.call_args.args
+        goal = hud.goal_font.draw.call_args.args
+        self.assertEqual(title[2], 'STAGE 0 : 숲의 입구')
+        self.assertEqual(goal[2], level.objective(player))
+        self.assertLess(title[0], 60)  # Left edge.
+        self.assertGreater(goal[1], 500)  # Near the top.
+
+
 class HUDLayoutTests(unittest.TestCase):
     def test_sockets_are_centred_along_the_top(self):
         from code.settings import SCREEN_HEIGHT, SCREEN_WIDTH

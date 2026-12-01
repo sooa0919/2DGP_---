@@ -167,7 +167,7 @@ def main():
                     colors = ColorSystem()
                     colors.on_change = color_feedback(music, background, player)
                     tutorial = Tutorial() if getattr(level, 'is_tutorial', False) else None
-                    hud = ColorHUD()
+                    hud = ColorHUD(level)
                     gear = SettingsButton()
                     title = None
                     loading.ready = True

@@ -46,6 +46,7 @@ HANGING = (Platform(745, 200, 905, HEIGHT),)  # Too low to pass on the leaf mat.
 # off step two. Its collision is stage one's, shifted by this much.
 LEAF_SHIFT = (-963, 25)
 LEAF_ART = (1510, 143, 1705, 218)
+T_LEAF_LEFT = 1528 + LEAF_SHIFT[0]  # Where the leaf mat's walkable top begins.
 
 ICE_WALL = (1150, GROUND, 1210, HEIGHT)
 POOL = (1400, 24, 1700, 70)
@@ -116,7 +117,8 @@ class TutorialStage(Level):
     grass_path = IMAGE_ROOT / 'background/tutorial/grass_tufts.json'
 
     def __init__(self):
-        self.name = '색의 숲 입구'
+        self.name = '숲의 입구'
+        self.stage_number = 0
         self.width, self.height = WIDTH, HEIGHT
         self.spawn = (100.0, float(GROUND))
         gate_left, _, gate_right, _ = GATE
@@ -206,6 +208,35 @@ class TutorialStage(Level):
             vine.update(dt)
         self.water_time += dt
         self.complete |= self.at_end(player)
+
+    def objective(self, player):
+        """The current goal, shown under the stage name (top left)."""
+        x, feet, held = player.x, player.bottom, player.color
+        leaf_left = T_LEAF_LEFT
+        if x < leaf_left:
+            return 'A·D로 걷고, 스페이스로 계단 오르기'
+        if x < HANGING[0].left + 40 and feet > 150:
+            return 'S를 눌러 잎 발판 아래로 내려가기'
+        if not self.ice_wall.has_blue and x < self.ice_wall.left:
+            return '얼음벽을 클릭해 파랑 주기' if held == 'blue' else '다이아몬드를 클릭해 파랑 얻기'
+        if x < TERRAIN[4].left:
+            return '연못을 클릭해 파랑을 뽑고, 언 연못 건너기' if self.pool.has_blue else '얼어붙은 연못을 건너 위로 오르기'
+        if not self.lamp.active:
+            if held == 'yellow':
+                return '등불을 클릭해 노랑 주기'
+            return '숫자키 3을 눌러 노랑으로 바꾸기' if held else '색을 하나 들고 와서 노랑으로 바꾸기'
+        if x < TERRAIN[7].left:
+            return '빛 발판을 밟고 구덩이 건너기'
+        vine = self.vines[0]
+        if feet < TERRAIN[8].top - 2:
+            if not vine.active:
+                if held == 'green':
+                    return '덩굴 새싹을 클릭해 초록 주기'
+                if self.color_sources[1].active and not held:
+                    return '초록 새싹을 클릭해 초록 얻기'
+                return '숫자키 2를 눌러 초록으로 바꾸기' if held else '초록 새싹에서 초록 얻기'
+            return '덩굴을 타고 높은 곳으로 오르기'
+        return '돌문으로 들어가기'
 
     def at_end(self, player):
         _, gate_bottom, _, _ = GATE

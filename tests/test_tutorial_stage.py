@@ -173,6 +173,37 @@ class TutorialStageTests(unittest.TestCase):
         self.assertIsNone(ui.switch_to)
 
 
+    def test_objective_follows_each_section(self):
+        level, player = self.level, self.player
+
+        def goal(x, bottom=GROUND, color=None):
+            player.x, player.y, player.color = x, bottom + Player.DRAW_SIZE / 2, color
+            return level.objective(player)
+
+        self.assertIn('스페이스', goal(200))
+        self.assertIn('S', goal(700, 225))
+        self.assertIn('다이아몬드', goal(900))
+        self.assertIn('얼음벽', goal(1100, color='blue'))
+        level.ice_wall.has_blue = True
+        self.assertIn('연못', goal(1300))
+        self.assertIn('숫자키 3', goal(2000, 180, 'blue'))
+        self.assertIn('등불', goal(2100, 180, 'yellow'))
+        level.lamp.active = True
+        self.assertIn('빛 발판', goal(2400, 180))
+        self.assertIn('초록 새싹', goal(2950, 300))
+        self.assertIn('덩굴 새싹', goal(3200, 300, 'green'))
+        level.vines[0].active = True
+        self.assertIn('덩굴을 타고', goal(3300, 300))
+        self.assertIn('돌문', goal(3600, 520))
+
+    def test_stage_names_for_the_banner(self):
+        self.assertEqual((self.level.stage_number, self.level.name), (0, '숲의 입구'))
+        with patch('pico2d.load_image', return_value=Mock(w=512, h=128)):
+            stage_one = IllustratedLevel()
+        self.assertEqual((stage_one.stage_number, stage_one.name), (1, '색의 숲'))
+        self.assertTrue(stage_one.objective(self.player))
+
+
 class FakeLoading:
     """Like LoadingScreen: asks for the level, and is done once it is ready."""
     def __init__(self):

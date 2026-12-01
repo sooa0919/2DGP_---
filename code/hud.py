@@ -9,7 +9,7 @@ work puts a question mark bubble over the character's head.
 import math
 
 from .display import load_smooth_image
-from .settings import IMAGE_ROOT, SCREEN_HEIGHT, SCREEN_WIDTH
+from .settings import FONT_BOLD_PATH, FONT_PATH, IMAGE_ROOT, SCREEN_HEIGHT, SCREEN_WIDTH
 
 COLORS = ('blue', 'green', 'yellow')
 
@@ -25,8 +25,22 @@ class ColorHUD:
     SHAKE_TIME = .45
     BUBBLE_TIME = 1.4
 
-    def __init__(self):
+    TITLE_SIZE = 24
+    GOAL_SIZE = 18
+    TEXT_LEFT = 26
+    TEXT_COLOR = (250, 246, 232)
+    GOAL_COLOR = (236, 228, 196)
+    SHADOW = (24, 28, 22)
+
+    def __init__(self, level=None):
         folder = IMAGE_ROOT / 'ui/illustrated'
+        # Top left: the stage and what to do now (when a level is given).
+        self.level = level
+        self.goal = ''
+        if level is not None:
+            import pico2d
+            self.title_font = pico2d.load_font(str(FONT_BOLD_PATH), self.TITLE_SIZE)
+            self.goal_font = pico2d.load_font(str(FONT_PATH), self.GOAL_SIZE)
         self.socket = load_smooth_image(str(folder / 'hud_socket.png'))
         self.orbs = {c: load_smooth_image(str(folder / f'hud_orb_{c}.png')) for c in COLORS}
         self.halos = {c: load_smooth_image(str(folder / f'hud_halo_{c}.png')) for c in COLORS}
@@ -52,6 +66,9 @@ class ColorHUD:
         self.time += dt
         self.pop_age += dt
         self.head = (player.x, player.top)
+        objective = getattr(self.level, 'objective', None)
+        if objective is not None:
+            self.goal = objective(player)
         if player.color != self.held:
             self.held = player.color
             self.pop_age = 0.0
@@ -92,7 +109,28 @@ class ColorHUD:
         t = self.shake[1] / self.SHAKE_TIME
         return math.sin(self.shake[1] * 55) * 6 * (1 - t)
 
+    @property
+    def title(self):
+        if self.level is None:
+            return ''
+        return f"STAGE {getattr(self.level, 'stage_number', 0)} : {self.level.name}"
+
+    def draw_text(self, font, x, y, text, color):
+        # A soft dark outline keeps it readable over bright and dark forest.
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (1, -2)):
+            font.draw(x + dx, y + dy, text, self.SHADOW)
+        font.draw(x, y, text, color)
+
+    def draw_banner(self):
+        if self.level is None:
+            return
+        top = SCREEN_HEIGHT - 30
+        self.draw_text(self.title_font, self.TEXT_LEFT, top, self.title, self.TEXT_COLOR)
+        if self.goal:
+            self.draw_text(self.goal_font, self.TEXT_LEFT + 2, top - 30, self.goal, self.GOAL_COLOR)
+
     def draw(self, camera_x, camera_y=0):
+        self.draw_banner()
         for index, color in enumerate(COLORS):
             x, y = self.socket_center(index)
             x += self.shake_offset(color)
