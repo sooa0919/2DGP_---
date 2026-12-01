@@ -20,6 +20,7 @@ class IllustratedLevel(Level):
     jump_speed = 650.0
     LEAF_SUPPORT = 175  # Underside of the middle leaf mats, where a lift vine meets them.
     THIRD_MAT_RAISE = 45
+    WALL_MAT_DROP = 40  # The last mat, on the great branch's wall, sits this much lower than the art.
     step_height = 10
     max_walk_slope = 1.25
 
@@ -58,6 +59,7 @@ class IllustratedLevel(Level):
         # The third mat starts higher than a jump from the ground, so it is
         # reached from the second mat.
         self.leaves[2].rest = self.THIRD_MAT_RAISE
+        self.leaves[3].rest = -self.WALL_MAT_DROP
         self.lift_vines = [
             LiftVine(1917, 74, 1957, self.LEAF_SUPPORT, 190, '받침 덩굴 1', self.leaves[1]),
             LiftVine(2212, 74, 2252, self.LEAF_SUPPORT + self.THIRD_MAT_RAISE, 255, '받침 덩굴 2',

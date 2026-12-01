@@ -356,6 +356,24 @@ class IllustratedStageTests(unittest.TestCase):
                 self.assertAlmostEqual(self.player.bottom, 74, delta=3)
                 self.assertEqual(self.jump_from(1990, 220, pico2d.SDLK_d, fps), [2])
 
+    def test_wall_mat_sits_lower_and_is_reached_from_the_raised_third_mat(self):
+        wall = self.level.leaves[3]
+        self.assertEqual(wall.offset, -self.level.WALL_MAT_DROP)
+        third = self.level.leaves[2]
+        lift = self.level.lift_vines[1].lift
+        for fps in (30, 60, 120):
+            with self.subTest(fps=fps):
+                self.level.reset()
+                third.rest += lift
+                try:
+                    self.level.reset()
+                    x = 2290
+                    span = next(p for p in third.platforms() if p.left <= x < p.right)
+                    self.assertEqual(self.jump_from(x, span.surface_y(x), pico2d.SDLK_d, fps), [3])
+                finally:
+                    third.rest -= lift
+                    self.level.reset()
+
     def test_dormant_lift_vine_is_a_sprout_but_is_used_from_on_top_of_its_mat(self):
         for vine in self.level.lift_vines:
             leaf = vine.platform
