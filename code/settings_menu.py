@@ -16,7 +16,7 @@ class SettingsMenu:
                      'quit': (100, 139, 302, 201)}
     SLIDER_LEFT, SLIDER_RIGHT = 714, 950
     # Master scales both; it sits above them.
-    SLIDER_Y = {'master': 425, 'bgm': 335, 'sfx': 245}
+    SLIDER_Y = {'master': 370, 'bgm': 280, 'sfx': 190}
     DEFAULT_VOLUMES = {'master': 100, 'bgm': 80, 'sfx': 80}
     INK = (255, 255, 255)
     FONT_SIZE = 18

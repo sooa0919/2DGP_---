@@ -72,7 +72,7 @@ class SettingsMenuTests(unittest.TestCase):
     def test_settings_pages_draw_and_reopening_retains_volume(self):
         self.show_settings()
         self.menu.tab = 0
-        self.assertIsNone(self.click(832, 335))
+        self.assertIsNone(self.click(832, 280))
         self.assertEqual(self.menu.volumes['bgm'], 50)
         self.assertEqual(self.menu.tab, 0)
         self.assertIsNone(self.click(280, 85))
@@ -103,7 +103,7 @@ class SettingsMenuTests(unittest.TestCase):
     def test_slider_drag_clamps_releases_and_keeps_channels_independent(self):
         self.show_settings()
         self.menu.tab = 0
-        self.click(714, 335)
+        self.click(714, 280)
         self.assertEqual(self.menu.volumes, {'master': 100, 'bgm': 0, 'sfx': 80})
         self.menu.handle_event(Event(type=pico2d.SDL_MOUSEMOTION, x=1400, y=10))
         self.assertEqual(self.menu.volumes['bgm'], 100)
@@ -112,7 +112,7 @@ class SettingsMenuTests(unittest.TestCase):
         self.assertEqual(self.menu.volumes['bgm'], 50)
         self.menu.handle_event(Event(type=pico2d.SDL_MOUSEMOTION, x=-50, y=10))
         self.assertEqual(self.menu.volumes['bgm'], 50)
-        self.click(950, 245)
+        self.click(950, 190)
         self.menu.handle_event(Event(type=pico2d.SDL_MOUSEMOTION, x=-20, y=10))
         self.assertEqual(self.menu.volumes, {'master': 100, 'bgm': 50, 'sfx': 0})
         self.menu.handle_event(Event(type=pico2d.SDL_WINDOWEVENT,
@@ -122,24 +122,24 @@ class SettingsMenuTests(unittest.TestCase):
         self.assertEqual(self.menu.volumes, {'master': 100, 'bgm': 80, 'sfx': 80})
 
     def test_slider_ignores_other_tabs_and_right_click_and_escape_cancels_drag(self):
-        self.click(714, 335)
+        self.click(714, 280)
         self.assertEqual(self.menu.volumes['bgm'], 80)
         self.show_settings()
         self.menu.tab = 0
-        self.click(714, 335, pico2d.SDL_BUTTON_RIGHT)
+        self.click(714, 280, pico2d.SDL_BUTTON_RIGHT)
         self.assertIsNone(self.menu.dragging)
-        self.click(714, 335)
+        self.click(714, 280)
         self.assertEqual(self.menu.dragging, 'bgm')
         self.menu.handle_event(Event(type=pico2d.SDL_KEYDOWN, key=pico2d.SDLK_ESCAPE))
         self.assertIsNone(self.menu.dragging)
         self.assertFalse(self.menu.panel_open)
 
     def test_hidden_panel_and_control_tab_cannot_change_sound_and_menu_labels_are_restored(self):
-        self.click(714, 335)
+        self.click(714, 280)
         self.assertEqual(self.menu.volumes['bgm'], 80)
         self.show_settings()
         self.click_bounds(self.menu.TAB_BOUNDS[1])
-        self.click(714, 335)
+        self.click(714, 280)
         self.assertEqual(self.menu.volumes['bgm'], 80)
         self.menu.small.reset_mock()
         self.menu.panel_open = False
@@ -158,10 +158,10 @@ class SettingsMenuTests(unittest.TestCase):
         self.assertIn('조작', labels)
         self.assertNotIn('기본값', labels)
         self.assertNotIn('되돌아가기', labels)
-        self.click(714, 335)
+        self.click(714, 280)
         self.assertEqual(self.menu.volumes['bgm'], 0)
         self.menu.handle_event(Event(type=pico2d.SDL_MOUSEBUTTONUP, button=1, x=548, y=278))
-        self.click(950, 245)
+        self.click(950, 190)
         self.assertEqual(self.menu.volumes['sfx'], 100)
         self.assertEqual(self.click(1010, 96), 'close')
         self.menu.open(in_game=False)
