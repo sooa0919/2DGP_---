@@ -116,11 +116,11 @@ class TutorialTests(unittest.TestCase):
         self.assertAlmostEqual(self.player.velocity_y, velocity - self.player.GRAVITY * .1)
         self.assertEqual(self.player.drop_serial, 0)
 
-    def test_new_guidance_and_color_selector_draw_without_pausing(self):
+    def test_guidance_draws_no_text_or_boxes_and_does_not_pause(self):
         with patch('pico2d.draw_rectangle') as draw:
             self.ui.draw(self.level, self.player, self.colors, 0)
-        self.assertTrue(all(call.args[1] > 85 for call in draw.call_args_list))
-        self.assertEqual(self.ui.small.draw.call_count, 4)
+        draw.assert_not_called()
+        self.assertFalse(hasattr(self.ui, 'small'))
         self.assertFalse(self.ui.paused)
         self.ui.mouse_pos = (100, 100)
         self.key(pico2d.SDLK_r)
@@ -154,7 +154,6 @@ class TutorialTests(unittest.TestCase):
         # Resting, then pressed, beside the cursor.
         self.assertEqual(self.ui.mouse[0].draw.call_args.args, (274, 210, 30, 40))
         self.ui.mouse[1].draw.assert_called_once()
-        self.assertFalse(any('부여/회수' in call.args[2] for call in self.ui.small.draw.call_args_list))
         self.ui.mouse[0].draw.reset_mock()
         with patch.object(self.colors, 'target_at', return_value=None), patch('pico2d.draw_rectangle'):
             self.ui.draw(self.level, self.player, self.colors, 0)

@@ -117,7 +117,7 @@ class RespawnTests(unittest.TestCase):
                             TitleScreen=Mock(return_value=Mock(handle_event=Mock(return_value='new'))),
                             LoadingScreen=Mock(return_value=Mock(needs_level=True, phase='done', done=True)),
                             Level=Mock(return_value=self.level), Player=Mock(return_value=self.player),
-                            Camera=Mock(return_value=self.camera), Background=Mock(),
+                            Camera=Mock(return_value=self.camera), Background=Mock(), ColorHUD=Mock(),
                             Tutorial=Mock(return_value=Mock(paused=False)),
                             ColorSystem=Mock(return_value=self.colors),
                             RespawnFade=Mock(return_value=self.fade), perf_counter=lambda: next(times)), \

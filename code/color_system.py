@@ -21,6 +21,17 @@ class ColorSystem:
         self.last_transfer = None
         self.transfer_serial = 0
         self.notice = ''
+        # Why the last click or key did nothing, for the HUD to show without
+        # words: (kind, color, world point). Kinds: 'empty' (no color to
+        # switch), 'locked', 'full' (both already hold a color) and 'needs'
+        # (the target wants `color`). The serial changes on each refusal.
+        self.refusal = None
+        self.refusal_serial = 0
+
+    def refuse(self, kind, color, point, notice):
+        self.notice = notice
+        self.refusal = (kind, color, point)
+        self.refusal_serial += 1
 
     @staticmethod
     def stored_color(target):
@@ -70,7 +81,7 @@ class ColorSystem:
                 if changed and self.on_change is not None:
                     self.on_change('switch', color, None)
             else:
-                self.notice = '색을 먼저 회수하세요.'
+                self.refuse('empty', None, None, '색을 먼저 회수하세요.')
         elif event.type == pico2d.SDL_MOUSEBUTTONDOWN and event.button == pico2d.SDL_BUTTON_LEFT:
             if not self.left_down:
                 # SDL logical-size rendering already maps mouse events to the game view.
@@ -87,12 +98,13 @@ class ColorSystem:
                 hit = next((w for w in candidates if self.hits(w, x, y)), None)
                 if hit is not None:
                     if getattr(hit, 'unlock_stage', 0) > getattr(level, 'progress', 99):
-                        self.notice = '앞 구간을 먼저 통과하세요.'
+                        self.refuse('locked', None, (x, y), '앞 구간을 먼저 통과하세요.')
                     elif self.stored_color(hit) is not None and player.color is not None:
-                        self.notice = '보유한 색을 먼저 부여하세요.'
+                        self.refuse('full', player.color, (x, y), '보유한 색을 먼저 부여하세요.')
                     else:
-                        self.notice = {'blue': '파랑', 'green': '초록', 'yellow': '노랑'}[
-                            getattr(hit, 'required_color', 'blue')] + '이 필요한 장치예요.'
+                        need = getattr(hit, 'required_color', 'blue')
+                        self.refuse('needs', need, (x, y), {'blue': '파랑', 'green': '초록', 'yellow': '노랑'}[need]
+                                    + '이 필요한 장치예요.')
             return False
         extracting = self.stored_color(pool) is not None
         color = self.stored_color(pool) if extracting else player.color

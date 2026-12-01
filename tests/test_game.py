@@ -239,6 +239,7 @@ class PlatformerTests(unittest.TestCase):
              patch.object(game, "LoadingScreen", return_value=Mock(needs_level=True, phase='done', done=True)), \
              patch.object(game, "TitleScreen", return_value=Mock(handle_event=Mock(return_value='new'))), \
              patch.object(game, "Tutorial", return_value=Mock(paused=False)), \
+             patch.object(game, "ColorHUD", return_value=Mock()), \
              patch.object(game, "Player", return_value=self.player), \
              patch.object(game, "configure_fullscreen"), patch.object(game, "GameCursor", return_value=Mock(position=None)), \
              patch.object(game, "clear_canvas"), \

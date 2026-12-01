@@ -19,6 +19,7 @@ from code.settings_menu import SettingsMenu
 from code.audio import MusicManager
 from code.respawn import RespawnFade
 from code.cursor import GameCursor
+from code.hud import ColorHUD
 
 
 def scene_position(camera, level):
@@ -61,6 +62,7 @@ def main():
         collision_debug = CollisionDebug()
         respawn = RespawnFade()
         background = None
+        hud = None
         previous = perf_counter()
         running = True
         while running:
@@ -95,7 +97,7 @@ def main():
                             respawn.reset()
                             title = TitleScreen(on_click=music.play_click)
                             music.play('title')
-                            level = background = player = camera = colors = tutorial = None
+                            level = background = player = camera = colors = tutorial = hud = None
                         previous = perf_counter()
                         dt = 0.0
                         break
@@ -157,6 +159,7 @@ def main():
                     colors = ColorSystem()
                     colors.on_change = color_feedback(music, background, player)
                     tutorial = Tutorial() if getattr(level, 'is_tutorial', False) else None
+                    hud = ColorHUD()
                     title = None
                     loading.ready = True
                     previous = perf_counter()
@@ -193,6 +196,8 @@ def main():
                 respawn.update(dt, level, player, camera, colors, tutorial)
             if tutorial and loading is None and not settings_open and not respawn.active:
                 tutorial.update(dt, level, player, colors)
+            if hud and loading is None and not settings_open:
+                hud.update(dt, player, colors)
             target_x, target_y = (level.camera_target(player) if hasattr(level, 'camera_target')
                                   else (player.x, player.y))
             if not respawn.active:
@@ -205,6 +210,8 @@ def main():
             collision_debug.draw(level, player, view_x, view_y)
             if tutorial:
                 tutorial.draw(level, player, colors, view_x, view_y)
+            if hud:
+                hud.draw(view_x, view_y)
             if settings_open:
                 settings_ui.draw()
             if loading is not None:

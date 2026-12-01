@@ -1,9 +1,9 @@
-"""Compact controls, color selection and guidance for the new puzzle route."""
+"""Key and mouse hints for the new puzzle route (the color HUD is in hud.py)."""
 import math
 import pico2d
 from .display import load_smooth_image
 
-from .settings import FONT_PATH, IMAGE_ROOT, SCREEN_WIDTH, SCREEN_HEIGHT
+from .settings import IMAGE_ROOT, SCREEN_WIDTH, SCREEN_HEIGHT
 
 
 class Tutorial:
@@ -13,7 +13,6 @@ class Tutorial:
         self.keys = {name: [load_smooth_image(str(folder / f'key_{name}_{frame}.png')) for frame in (0, 1)]
                      for name in ('a', 'd', 's', 'space')}
         self.mouse = [load_smooth_image(str(folder / f'mouse_{frame}.png')) for frame in (0, 1)]
-        self.small = pico2d.load_font(str(FONT_PATH), 15)
         self.reset()
 
     def reset(self):
@@ -69,17 +68,6 @@ class Tutorial:
     def draw(self, level, player, colors, camera_x, camera_y=0):
         if not self.complete and not player.waking_up:
             self.head_keys(player, camera_x, camera_y)
-        for index, (color, label, rgb) in enumerate((('blue', '1 파랑', (68, 170, 235)),
-                                                     ('green', '2 초록', (75, 195, 110)),
-                                                     ('yellow', '3 노랑', (245, 212, 90)))):
-            x = SCREEN_WIDTH - 312 + index * 96
-            selected = player.color == color
-            pico2d.draw_rectangle(x, SCREEN_HEIGHT - 48, x + 88, SCREEN_HEIGHT - 15,
-                                  *(rgb if selected else (61, 66, 70)), filled=True)
-            self.small.draw(x + 10, SCREEN_HEIGHT - 31, label, (245, 245, 240))
-        self.small.draw(28, SCREEN_HEIGHT - 30,
-                        colors.notice or ('보유 색 없음' if player.color is None else '보유 색: ' +
-                        {'blue': '파랑', 'green': '초록', 'yellow': '노랑'}[player.color]), (245, 245, 240))
         if self.mouse_pos:
             x, y = self.mouse_pos
             target = colors.target_at(x + camera_x, y + camera_y, level, player)
