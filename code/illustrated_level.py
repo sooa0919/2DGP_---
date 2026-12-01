@@ -216,9 +216,15 @@ class IllustratedLevel(Level):
                 player.grounded = True
         self._place_leaves()
 
-    def objective(self, player):
+    goals = ('숲 깊은 곳의 출구 찾기',)
+
+    @property
+    def goal_index(self):
+        return 1 if self.complete else 0
+
+    def objective(self, player=None):
         """The current goal, shown under the stage name (top left)."""
-        return '숲 깊은 곳의 출구 찾기'
+        return '' if self.complete else self.goals[0]
 
     def at_end(self, player):
         return player.grounded and player.x >= self.end_x and player.bottom >= 815

@@ -106,22 +106,51 @@ class ColorHUDTests(unittest.TestCase):
         self.hud.question_image.rotate_draw.assert_not_called()
 
 
-class StageBannerTests(unittest.TestCase):
-    def test_top_left_shows_the_stage_and_its_current_goal(self):
+class GoalPanelTests(unittest.TestCase):
+    def setUp(self):
         from code.tutorial_stage import TutorialStage
-        level = TutorialStage()
+        self.level = TutorialStage()
         with patch('pico2d.load_image', side_effect=lambda *_: Mock(w=64, h=64)),              patch('pico2d.load_font', side_effect=lambda *_: Mock()):
-            hud = ColorHUD(level)
-            player = Player(level)
-        player.enter_level(level)
-        hud.update(1 / 60, player, ColorSystem())
-        hud.draw(0, 0)
-        title = hud.title_font.draw.call_args.args
-        goal = hud.goal_font.draw.call_args.args
-        self.assertEqual(title[2], 'STAGE 0 : 숲의 입구')
-        self.assertEqual(goal[2], level.objective(player))
-        self.assertLess(title[0], 60)  # Left edge.
-        self.assertGreater(goal[1], 500)  # Near the top.
+            self.hud = ColorHUD(self.level)
+        self.panel = self.hud.goals
+
+    def texts(self, font):
+        return [call.args[2] for call in font.draw.call_args_list]
+
+    def test_box_shows_the_stage_and_current_goal_in_the_top_left(self):
+        self.panel.draw()
+        self.assertIn('STAGE 0 : 숲의 입구', self.texts(self.panel.title_font))
+        self.assertIn('A·D로 걸어 보기', self.texts(self.panel.goal_font))
+        left, mid, right = self.panel.panel
+        x, y = left.draw.call_args.args[:2]
+        self.assertLess(x, 60)
+        self.assertLess(y, 648 - 60)  # Lower than the very top edge.
+        # The box stretches to fit the longer line.
+        self.assertGreater(mid.draw.call_args.args[2], 100)
+        self.panel.bullet.draw.assert_called()
+
+    def test_done_goal_is_ticked_and_struck_through_then_the_next_appears(self):
+        self.level.goal_index = 1
+        self.panel.update(1 / 60)
+        self.panel.update(self.panel.STRIKE_TIME)
+        self.panel.draw()
+        self.panel.check.draw.assert_called()
+        self.assertEqual(self.texts(self.panel.goal_font)[-1], 'A·D로 걸어 보기')
+        width = self.panel.strike.draw.call_args.args[2]
+        from code.hud import text_width
+        self.assertAlmostEqual(width, text_width('A·D로 걸어 보기', self.panel.GOAL_SIZE), delta=1)
+        self.panel.update(self.panel.HOLD_TIME + .05)
+        self.panel.goal_font.draw.reset_mock()
+        self.panel.draw()
+        self.assertEqual(self.texts(self.panel.goal_font)[-1], '스페이스로 뛰어 계단 오르기')
+
+    def test_resetting_the_stage_brings_back_the_first_goal(self):
+        self.level.goal_index = 3
+        for _ in range(4):
+            self.panel.update(1.2)
+        self.level.reset()
+        self.panel.update(1 / 60)
+        self.assertEqual(self.panel.goal, 'A·D로 걸어 보기')
 
 
 class HUDLayoutTests(unittest.TestCase):

@@ -46,7 +46,6 @@ HANGING = (Platform(745, 200, 905, HEIGHT),)  # Too low to pass on the leaf mat.
 # off step two. Its collision is stage one's, shifted by this much.
 LEAF_SHIFT = (-963, 25)
 LEAF_ART = (1510, 143, 1705, 218)
-T_LEAF_LEFT = 1528 + LEAF_SHIFT[0]  # Where the leaf mat's walkable top begins.
 
 ICE_WALL = (1150, GROUND, 1210, HEIGHT)
 POOL = (1400, 24, 1700, 70)
@@ -162,6 +161,11 @@ class TutorialStage(Level):
         self._vine_states = {}
         self.water_time = 0.0
         self.complete = False
+        self.goal_index = 0
+        # What the player has actually done, for the goals.
+        self.walked = 0.0
+        self.jumped = self.stood_on_light = self.stood_on_vine = False
+        self._last_x = None
 
     def collision_platforms(self):
         result = self.platforms + self.leaf_spans
@@ -208,35 +212,57 @@ class TutorialStage(Level):
             vine.update(dt)
         self.water_time += dt
         self.complete |= self.at_end(player)
+        self.record_actions(player)
+        self.advance_goals(player)
 
-    def objective(self, player):
-        """The current goal, shown under the stage name (top left)."""
-        x, feet, held = player.x, player.bottom, player.color
-        leaf_left = T_LEAF_LEFT
-        if x < leaf_left:
-            return 'A·D로 걷고, 스페이스로 계단 오르기'
-        if x < HANGING[0].left + 40 and feet > 150:
-            return 'S를 눌러 잎 발판 아래로 내려가기'
-        if not self.ice_wall.has_blue and x < self.ice_wall.left:
-            return '얼음벽을 클릭해 파랑 주기' if held == 'blue' else '다이아몬드를 클릭해 파랑 얻기'
-        if x < TERRAIN[4].left:
-            return '연못을 클릭해 파랑을 뽑고, 언 연못 건너기' if self.pool.has_blue else '얼어붙은 연못을 건너 위로 오르기'
-        if not self.lamp.active:
-            if held == 'yellow':
-                return '등불을 클릭해 노랑 주기'
-            return '숫자키 3을 눌러 노랑으로 바꾸기' if held else '색을 하나 들고 와서 노랑으로 바꾸기'
-        if x < TERRAIN[7].left:
-            return '빛 발판을 밟고 구덩이 건너기'
-        vine = self.vines[0]
-        if feet < TERRAIN[8].top - 2:
-            if not vine.active:
-                if held == 'green':
-                    return '덩굴 새싹을 클릭해 초록 주기'
-                if self.color_sources[1].active and not held:
-                    return '초록 새싹을 클릭해 초록 얻기'
-                return '숫자키 2를 눌러 초록으로 바꾸기' if held else '초록 새싹에서 초록 얻기'
-            return '덩굴을 타고 높은 곳으로 오르기'
-        return '돌문으로 들어가기'
+    # Goals in order. Each is ticked off by doing it, never by where you
+    # stand, and only once the goals before it are done.
+    GOALS = (
+        ('A·D로 걸어 보기', lambda self, p: self.walked >= 40),
+        ('스페이스로 뛰어 계단 오르기',
+         lambda self, p: self.jumped and p.grounded and p.bottom >= TERRAIN[2].top - 2),
+        ('S를 눌러 잎 발판 아래로 내려가기', lambda self, p: p.drop_serial > 0),
+        ('다이아몬드를 클릭해 파랑 얻기', lambda self, p: not self.color_sources[0].has_blue),
+        ('얼음벽을 클릭해 파랑 주기', lambda self, p: self.ice_wall.has_blue),
+        ('연못을 클릭해 파랑을 뽑아 얼리기', lambda self, p: not self.pool.has_blue),
+        # A lit lamp means yellow was held, even if switched and given within a frame.
+        ('숫자키 3을 눌러 노랑으로 바꾸기', lambda self, p: p.color == 'yellow' or self.lamp.active),
+        ('등불을 클릭해 노랑 주기', lambda self, p: self.lamp.active),
+        ('빛 발판을 밟고 구덩이 건너기',
+         lambda self, p: self.stood_on_light and p.grounded and p.x >= TERRAIN[7].left
+         and abs(p.bottom - TERRAIN[7].top) < 2),
+        ('초록 새싹을 클릭해 초록 얻기', lambda self, p: not self.color_sources[1].active),
+        ('덩굴 새싹을 클릭해 초록 주기', lambda self, p: self.vines[0].active),
+        ('덩굴을 타고 높은 곳으로 오르기',
+         lambda self, p: self.stood_on_vine and p.grounded and p.bottom >= TERRAIN[8].top - 2),
+        ('돌문으로 들어가기', lambda self, p: self.complete),
+    )
+
+    @property
+    def goals(self):
+        return [text for text, _ in self.GOALS]
+
+    def record_actions(self, player):
+        import pico2d
+        if self._last_x is not None and player.grounded and (
+                pico2d.SDLK_a in player.keys or pico2d.SDLK_d in player.keys):
+            self.walked += abs(player.x - self._last_x)
+        self._last_x = player.x
+        if not player.grounded and player.velocity_y > 0:
+            self.jumped = True
+        if player.grounded:
+            def on(platforms):
+                return any(p.left <= player.x < p.right and abs(player.bottom - p.top) < 2 for p in platforms)
+            self.stood_on_light |= self.lamp.active and on(self.light_slabs)
+            self.stood_on_vine |= on(self.vines[0].grown_leaves())
+
+    def advance_goals(self, player):
+        while self.goal_index < len(self.GOALS) and self.GOALS[self.goal_index][1](self, player):
+            self.goal_index += 1
+
+    def objective(self, player=None):
+        """The current goal's text ('' once all are done)."""
+        return self.goals[self.goal_index] if self.goal_index < len(self.GOALS) else ''
 
     def at_end(self, player):
         _, gate_bottom, _, _ = GATE

@@ -173,28 +173,42 @@ class TutorialStageTests(unittest.TestCase):
         self.assertIsNone(ui.switch_to)
 
 
-    def test_objective_follows_each_section(self):
-        level, player = self.level, self.player
+    def test_goals_tick_off_by_actions_not_by_position(self):
+        level = self.level
+        self.assertEqual(level.objective(), 'A·D로 걸어 보기')
+        # Being moved to the far end does nothing on its own.
+        self.player.x, self.player.y = 3600, 520 + Player.DRAW_SIZE / 2
+        self.tick(5)
+        self.assertEqual(level.goal_index, 0)
+        self.player.enter_level(level)
+        self.walk(200)
+        self.assertEqual(level.objective(), '스페이스로 뛰어 계단 오르기')
+        self.walk(520, jump_when_blocked=True)
+        self.assertEqual(level.objective(), 'S를 눌러 잎 발판 아래로 내려가기')
+        # A later goal's action done early does not skip ahead.
+        level.color_sources[0].has_blue = False
+        self.tick()
+        self.assertEqual(level.goal_index, 2)
+        self.walk(700)
+        self.tap(pico2d.SDLK_s)
+        self.tick(30)
+        # The diamond was already emptied, so that goal ticks off right after.
+        self.assertEqual(level.objective(), '얼음벽을 클릭해 파랑 주기')
 
-        def goal(x, bottom=GROUND, color=None):
-            player.x, player.y, player.color = x, bottom + Player.DRAW_SIZE / 2, color
-            return level.objective(player)
+    def test_route_ticks_every_goal_in_order(self):
+        seen = []
+        original = self.level.advance_goals
 
-        self.assertIn('스페이스', goal(200))
-        self.assertIn('S', goal(700, 225))
-        self.assertIn('다이아몬드', goal(900))
-        self.assertIn('얼음벽', goal(1100, color='blue'))
-        level.ice_wall.has_blue = True
-        self.assertIn('연못', goal(1300))
-        self.assertIn('숫자키 3', goal(2000, 180, 'blue'))
-        self.assertIn('등불', goal(2100, 180, 'yellow'))
-        level.lamp.active = True
-        self.assertIn('빛 발판', goal(2400, 180))
-        self.assertIn('초록 새싹', goal(2950, 300))
-        self.assertIn('덩굴 새싹', goal(3200, 300, 'green'))
-        level.vines[0].active = True
-        self.assertIn('덩굴을 타고', goal(3300, 300))
-        self.assertIn('돌문', goal(3600, 520))
+        def watch(player):
+            original(player)
+            if not seen or seen[-1] != self.level.goal_index:
+                seen.append(self.level.goal_index)
+        self.level.advance_goals = watch
+        self.test_whole_route_teaches_each_section_and_reaches_the_gate()
+        # Only ever forward, and through to the end (two can finish in one frame).
+        self.assertEqual(seen, sorted(seen))
+        self.assertEqual(seen[-1], len(self.level.GOALS))
+        self.assertGreaterEqual(len(seen), len(self.level.GOALS) - 2)
 
     def test_stage_names_for_the_banner(self):
         self.assertEqual((self.level.stage_number, self.level.name), (0, '숲의 입구'))

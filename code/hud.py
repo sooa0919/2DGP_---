@@ -1,7 +1,7 @@
 """The color HUD: three sockets for the colors the character can hold,
-and the settings cog in the top right corner.
+the stage's goals in the top left, and the settings cog in the top right.
 
-There is no text. The held color's orb glows in its socket, the others wait
+The sockets use no text. The held color's orb glows in its socket, the others wait
 as faint orbs with their 1-3 keycaps, and a refused click shakes the socket
 it is about (blinking the color something needs), and a give that cannot
 work puts a question mark bubble over the character's head.
@@ -25,22 +25,11 @@ class ColorHUD:
     SHAKE_TIME = .45
     BUBBLE_TIME = 1.4
 
-    TITLE_SIZE = 24
-    GOAL_SIZE = 18
-    TEXT_LEFT = 26
-    TEXT_COLOR = (250, 246, 232)
-    GOAL_COLOR = (236, 228, 196)
-    SHADOW = (24, 28, 22)
-
     def __init__(self, level=None):
         folder = IMAGE_ROOT / 'ui/illustrated'
-        # Top left: the stage and what to do now (when a level is given).
+        # Top left: the stage and its goals (when a level is given).
         self.level = level
-        self.goal = ''
-        if level is not None:
-            import pico2d
-            self.title_font = pico2d.load_font(str(FONT_BOLD_PATH), self.TITLE_SIZE)
-            self.goal_font = pico2d.load_font(str(FONT_PATH), self.GOAL_SIZE)
+        self.goals = GoalPanel(level) if level is not None else None
         self.socket = load_smooth_image(str(folder / 'hud_socket.png'))
         self.orbs = {c: load_smooth_image(str(folder / f'hud_orb_{c}.png')) for c in COLORS}
         self.halos = {c: load_smooth_image(str(folder / f'hud_halo_{c}.png')) for c in COLORS}
@@ -66,9 +55,8 @@ class ColorHUD:
         self.time += dt
         self.pop_age += dt
         self.head = (player.x, player.top)
-        objective = getattr(self.level, 'objective', None)
-        if objective is not None:
-            self.goal = objective(player)
+        if self.goals is not None:
+            self.goals.update(dt)
         if player.color != self.held:
             self.held = player.color
             self.pop_age = 0.0
@@ -109,28 +97,9 @@ class ColorHUD:
         t = self.shake[1] / self.SHAKE_TIME
         return math.sin(self.shake[1] * 55) * 6 * (1 - t)
 
-    @property
-    def title(self):
-        if self.level is None:
-            return ''
-        return f"STAGE {getattr(self.level, 'stage_number', 0)} : {self.level.name}"
-
-    def draw_text(self, font, x, y, text, color):
-        # A soft dark outline keeps it readable over bright and dark forest.
-        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (1, -2)):
-            font.draw(x + dx, y + dy, text, self.SHADOW)
-        font.draw(x, y, text, color)
-
-    def draw_banner(self):
-        if self.level is None:
-            return
-        top = SCREEN_HEIGHT - 30
-        self.draw_text(self.title_font, self.TEXT_LEFT, top, self.title, self.TEXT_COLOR)
-        if self.goal:
-            self.draw_text(self.goal_font, self.TEXT_LEFT + 2, top - 30, self.goal, self.GOAL_COLOR)
-
     def draw(self, camera_x, camera_y=0):
-        self.draw_banner()
+        if self.goals is not None:
+            self.goals.draw()
         for index, color in enumerate(COLORS):
             x, y = self.socket_center(index)
             x += self.shake_offset(color)
@@ -213,3 +182,118 @@ class SettingsButton:
         x, y = self.center
         image = self.hover_image if self.hover else self.image
         image.rotate_draw(self.angle, x, y, self.SIZE, self.SIZE)
+
+
+def text_width(text, size):
+    """Kkakdugi Drafting is near fixed-pitch: wide (CJK) glyphs are 0.8 of
+    the size, everything else 0.4 (measured with Pillow)."""
+    return sum(size * (.8 if ord(c) >= 0x2E80 else .4) for c in text)
+
+
+class GoalPanel:
+    """The stage name and its current goal in a see-through box.
+
+    A goal done is ticked and struck through, then the next one appears.
+    Goals come from the level (`goals`, `goal_index`), which ticks them off
+    by what the player does.
+    """
+    LEFT = 18
+    TOP_MARGIN = 40  # From the top of the screen to the top of the box.
+    HEIGHT = 70
+    CAP = 22
+    PAD = 16
+    TITLE_SIZE = 18
+    GOAL_SIZE = 15
+    TITLE_COLOR = (250, 246, 232)
+    GOAL_COLOR = (236, 228, 196)
+    DONE_COLOR = (170, 166, 148)
+    SHADOW = (24, 28, 22)
+    STRIKE_TIME = .3
+    HOLD_TIME = .7
+    POP_TIME = .3
+
+    def __init__(self, level):
+        import pico2d
+        folder = IMAGE_ROOT / 'ui/illustrated'
+        self.level = level
+        self.title_font = pico2d.load_font(str(FONT_BOLD_PATH), self.TITLE_SIZE)
+        self.goal_font = pico2d.load_font(str(FONT_PATH), self.GOAL_SIZE)
+        self.panel = [load_smooth_image(str(folder / f'goal_panel_{part}.png')) for part in ('left', 'mid', 'right')]
+        self.bullet = load_smooth_image(str(folder / 'goal_bullet.png'))
+        self.check = load_smooth_image(str(folder / 'goal_check.png'))
+        self.strike = load_smooth_image(str(folder / 'goal_strike.png'))
+        self.shown = getattr(level, 'goal_index', 0)  # The goal on screen.
+        self.done_age = None  # Time since the shown goal was done.
+        self.pop_age = self.POP_TIME
+
+    @property
+    def title(self):
+        return f"STAGE {getattr(self.level, 'stage_number', 0)} : {self.level.name}"
+
+    @property
+    def goals(self):
+        return list(getattr(self.level, 'goals', ()))
+
+    @property
+    def goal(self):
+        goals = self.goals
+        if self.shown < len(goals):
+            return goals[self.shown]
+        return goals[-1] if goals else ''
+
+    def update(self, dt):
+        self.pop_age += dt
+        index = getattr(self.level, 'goal_index', 0)
+        if index < self.shown:  # The stage was reset.
+            self.shown, self.done_age = index, None
+            return
+        if index > self.shown:
+            if self.done_age is None:
+                self.done_age = 0.0
+            else:
+                self.done_age += dt
+            last = self.shown >= len(self.goals) - 1
+            if self.done_age >= self.STRIKE_TIME + self.HOLD_TIME and not last:
+                self.shown += 1
+                self.done_age = None
+                self.pop_age = 0.0
+
+    @property
+    def strike_progress(self):
+        if self.done_age is None:
+            return 0.0
+        t = min(1.0, self.done_age / self.STRIKE_TIME)
+        return t * t * (3 - 2 * t)
+
+    def draw_text(self, font, x, y, text, color):
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            font.draw(x + dx, y + dy, text, self.SHADOW)
+        font.draw(x, y, text, color)
+
+    def draw(self):
+        title, goal = self.title, self.goal
+        bullet = 20
+        goal_width = text_width(goal, self.GOAL_SIZE)
+        inner = max(text_width(title, self.TITLE_SIZE), bullet + 8 + goal_width)
+        width = inner + self.PAD * 2
+        top = SCREEN_HEIGHT - self.TOP_MARGIN
+        y = top - self.HEIGHT / 2
+        left, mid, right = self.panel
+        left.draw(self.LEFT + self.CAP / 2, y, self.CAP, self.HEIGHT)
+        mid.draw(self.LEFT + width / 2, y, width - self.CAP * 2 + 1, self.HEIGHT)
+        right.draw(self.LEFT + width - self.CAP / 2, y, self.CAP, self.HEIGHT)
+        x = self.LEFT + self.PAD
+        self.draw_text(self.title_font, x, top - 20, title, self.TITLE_COLOR)
+        if not goal:
+            return
+        goal_y = top - 48
+        done = self.done_age is not None
+        # The bullet pops in with a new goal and turns into a tick when done.
+        scale = ColorHUD.pop(self.pop_age / self.POP_TIME) if not done else 1.0
+        (self.check if done else self.bullet).draw(x + bullet / 2, goal_y, bullet * scale, bullet * scale)
+        text_x = x + bullet + 8
+        self.draw_text(self.goal_font, text_x, goal_y, goal, self.DONE_COLOR if done else self.GOAL_COLOR)
+        if done:
+            length = goal_width * self.strike_progress
+            if length > 0:
+                self.strike.draw(text_x + length / 2, goal_y, length, 2)
