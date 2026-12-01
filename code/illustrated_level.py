@@ -1,7 +1,7 @@
 """Stage one: collision and devices placed on the supplied illustration."""
 from .level import Level, Platform
 from .diamond import Diamond
-from .stage_geometry import terrain_collision_rectangles
+from .stage_geometry import terrain_collision_rectangles, SpanTerrain
 from .stage_devices import StageDevice, StageColorSource, ColorSprout, LeafPlatform, ShapedWater, Elevator, RisingDoor
 from .gimmicks import Vine, LiftVine
 from .door_effect import DoorOpeningEffect
@@ -12,7 +12,7 @@ WATERFALL_FRAME_TIME = .05
 WATERFALL_PERIOD = WATERFALL_FRAMES * WATERFALL_FRAME_TIME
 
 
-class IllustratedLevel(Level):
+class IllustratedLevel(SpanTerrain, Level):
     is_tutorial = False  # Key hints and the wake-up are in the tutorial stage.
     gimmicks_enabled = True
     show_color_messages = False
@@ -22,7 +22,6 @@ class IllustratedLevel(Level):
     THIRD_MAT_RAISE = 45
     WALL_MAT_DROP = 40  # The last mat, on the great branch's wall, sits this much lower than the art.
     step_height = 10
-    max_walk_slope = 1.25
 
     def __init__(self):
         self.name = '색의 숲'
@@ -77,12 +76,7 @@ class IllustratedLevel(Level):
         self.door_motion = RisingDoor()
         self.elevator = Elevator(self.elevator_switch)
         self.door_effect = DoorOpeningEffect()
-        self._bins = {}
-        self._terrain_columns = {}
-        for p in self.platforms:
-            self._terrain_columns.setdefault(p.left, []).append(p)
-            for col in range(int(p.left) // 128, int(p.right) // 128 + 1):
-                self._bins.setdefault(col, []).append(p)
+        self.index_terrain(self.platforms)
         self.reset()
 
     @property
@@ -93,9 +87,7 @@ class IllustratedLevel(Level):
         """Rebuild the one-way leaf spans after a lift vine moved a leaf mat."""
         self._leaf_offsets = [leaf.offset for leaf in self.leaves]
         self.thin_platforms = [p for leaf in self.leaves for p in leaf.platforms()]
-        self._leaf_columns = {}
-        for p in self.thin_platforms:
-            self._leaf_columns.setdefault(p.left, []).append(p)
+        self.index_thin(self.thin_platforms)
 
     def dynamic_platforms(self):
         result = [self.elevator.platform()]
@@ -115,46 +107,6 @@ class IllustratedLevel(Level):
 
     def collision_platforms(self):
         return self.platforms + self.thin_platforms + self.dynamic_platforms()
-
-    def collision_platforms_near(self, left, right):
-        result = {}
-        for col in range(int(left) // 128, int(right) // 128 + 1):
-            for p in self._bins.get(col, ()):
-                result[p] = p
-        return list(result.values()) + [p for p in self.thin_platforms + self.dynamic_platforms()
-                                       if p.right >= left and p.left <= right]
-
-    def terrain_surface(self, x, reference_y, limit=10):
-        candidates = []
-        column = int(x // 2) * 2
-        for p in self._terrain_columns.get(column, []) + getattr(self, '_leaf_columns', {}).get(column, []):
-            height = p.surface_y(x)
-            if abs(height-reference_y) <= limit + .01:
-                candidates.append((p, height))
-        return min(candidates, key=lambda item: abs(item[1]-reference_y)) if candidates else None
-
-    def walk_terrain(self, start_x, end_x, start_y):
-        """Follow connected nearby floors; reject real cliffs and steep walls."""
-        import math
-        steps = max(1, math.ceil(abs(end_x-start_x) / 2))
-        height = start_y
-        spans = set()
-        for i in range(steps+1):
-            x = start_x + (end_x-start_x) * i/steps
-            surface = self.terrain_surface(x, height, self.step_height)
-            if surface is None:
-                return None, spans
-            p, next_height = surface
-            if abs(next_height-start_y) > self.step_height + self.max_walk_slope * abs(x-start_x):
-                return None, spans
-            height = next_height
-            spans.add(p)
-            if p.one_way:
-                # A vine end can sit just above the rock it joins. Include
-                # that supporting rock so its narrow side cannot snag a foot.
-                spans.update(q for q in self._terrain_columns.get(int(x // 2)*2, [])
-                             if not q.one_way and 0 <= height-q.surface_y(x) <= self.step_height)
-        return height, spans
 
     def reset(self):
         super().reset()

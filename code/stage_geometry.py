@@ -83,3 +83,67 @@ def terrain_spans(rows, one_way=False, drop_group=''):
         ly, ry = edge(row, -1), edge(row, 1)
         result.append(TerrainSpan(left, bottom, right, max(top, ly, ry), one_way, ly, top, ry, drop_group))
     return result
+
+
+class SpanTerrain:
+    """Walking over TerrainSpan columns (2px wide), shared by the stages.
+
+    A level calls index_terrain() with its solid spans and index_thin() with
+    its one-way spans (leaf mats), and provides thin_platforms,
+    dynamic_platforms(), step_height and max_walk_slope.
+    """
+    max_walk_slope = 1.25
+
+    def index_terrain(self, platforms):
+        self._bins = {}
+        self._terrain_columns = {}
+        for p in platforms:
+            self._terrain_columns.setdefault(p.left, []).append(p)
+            for col in range(int(p.left) // 128, int(p.right) // 128 + 1):
+                self._bins.setdefault(col, []).append(p)
+
+    def index_thin(self, platforms):
+        self._leaf_columns = {}
+        for p in platforms:
+            if hasattr(p, 'surface_y'):
+                self._leaf_columns.setdefault(p.left, []).append(p)
+
+    def collision_platforms_near(self, left, right):
+        result = {}
+        for col in range(int(left) // 128, int(right) // 128 + 1):
+            for p in self._bins.get(col, ()):
+                result[p] = p
+        return list(result.values()) + [p for p in self.thin_platforms + self.dynamic_platforms()
+                                       if p.right >= left and p.left <= right]
+
+    def terrain_surface(self, x, reference_y, limit=10):
+        candidates = []
+        column = int(x // 2) * 2
+        for p in self._terrain_columns.get(column, []) + getattr(self, '_leaf_columns', {}).get(column, []):
+            height = p.surface_y(x)
+            if abs(height-reference_y) <= limit + .01:
+                candidates.append((p, height))
+        return min(candidates, key=lambda item: abs(item[1]-reference_y)) if candidates else None
+
+    def walk_terrain(self, start_x, end_x, start_y):
+        """Follow connected nearby floors; reject real cliffs and steep walls."""
+        import math
+        steps = max(1, math.ceil(abs(end_x-start_x) / 2))
+        height = start_y
+        spans = set()
+        for i in range(steps+1):
+            x = start_x + (end_x-start_x) * i/steps
+            surface = self.terrain_surface(x, height, self.step_height)
+            if surface is None:
+                return None, spans
+            p, next_height = surface
+            if abs(next_height-start_y) > self.step_height + self.max_walk_slope * abs(x-start_x):
+                return None, spans
+            height = next_height
+            spans.add(p)
+            if p.one_way:
+                # A vine end can sit just above the rock it joins. Include
+                # that supporting rock so its narrow side cannot snag a foot.
+                spans.update(q for q in self._terrain_columns.get(int(x // 2)*2, [])
+                             if not q.one_way and 0 <= height-q.surface_y(x) <= self.step_height)
+        return height, spans
