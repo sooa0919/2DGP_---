@@ -121,3 +121,26 @@ class StageArtTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ColorHintTests(unittest.TestCase):
+    def setUp(self):
+        from code.illustrated_level import IllustratedLevel
+        self.level = IllustratedLevel()
+        with patch('pico2d.load_image', side_effect=renderer.Sprite):
+            self.art = StageArt(self.level)
+
+    def colors(self):
+        return sorted(hint[0] for hint in self.art.color_hints())
+
+    def test_every_color_object_sparks_in_its_own_color(self):
+        # Three sources, two frozen waters, two unlit yellow switches.
+        self.assertEqual(self.colors(), ['blue'] * 4 + ['yellow'] * 3)
+        self.assertTrue(all(color in self.art.motes for color in self.colors()))
+
+    def test_filled_receivers_stop_sparking_but_sources_keep_offering(self):
+        self.level.upper_lamp.active = True
+        for water in self.level.water:
+            water.has_blue = True
+        self.level.color_sources[0].has_blue = False
+        self.assertEqual(self.colors(), ['blue', 'blue', 'yellow', 'yellow'])

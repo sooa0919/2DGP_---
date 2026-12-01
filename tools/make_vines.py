@@ -223,15 +223,19 @@ def make_crown():
     return image.resize(CROWN, Image.Resampling.LANCZOS)
 
 
-def make_mote(size=16):
-    """A soft green spark that drifts up from a dormant sprout."""
+MOTE_COLORS = {'green': (200, 255, 120), 'blue': (140, 215, 255), 'yellow': (255, 236, 120)}
+
+
+def make_mote(size=16, color='green'):
+    """A soft spark that drifts up from anything waiting for (or offering) a color."""
+    rgb = MOTE_COLORS[color]
     image = Image.new('RGBA', (size, size), (0, 0, 0, 0))
     c = (size - 1) / 2
     for y in range(size):
         for x in range(size):
             d = math.hypot(x - c, y - c) / c
             a = min(1.0, 1.5 * max(0.0, 1 - d) ** 1.3)
-            image.putpixel((x, y), (200, 255, 120, round(255 * a)))
+            image.putpixel((x, y), (*rgb, round(255 * a)))
     return image
 
 
@@ -257,6 +261,8 @@ def main():
     save(make_bud(BUD_BIG), 'vine_bud_big')
     save(make_crown(), 'lift_crown')
     make_mote().save(FOLDER / 'vine_mote.png')
+    for color in ('blue', 'yellow'):
+        make_mote(color=color).save(FOLDER / f'vine_mote_{color}.png')
     (FOLDER / 'vine_art.json').write_text(json.dumps({
         'stem_width': STEM_WIDTH, 'below': BELOW, 'pad': PAD, 'pad_surface': PAD_SURFACE, 'bud': BUD,
         'bud_big': BUD_BIG, 'lift_width': LIFT_WIDTH, 'crown': CROWN, 'crown_join': CROWN_JOIN,
