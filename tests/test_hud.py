@@ -74,3 +74,14 @@ class ColorHUDTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class HUDLayoutTests(unittest.TestCase):
+    def test_sockets_are_centred_along_the_top(self):
+        from code.settings import SCREEN_HEIGHT, SCREEN_WIDTH
+        with patch('pico2d.load_image', side_effect=lambda *_: Mock(w=64, h=64)):
+            hud = ColorHUD()
+        xs = [hud.socket_center(i)[0] for i in range(3)]
+        self.assertAlmostEqual(xs[1], SCREEN_WIDTH / 2)
+        self.assertAlmostEqual(xs[0] + xs[2], SCREEN_WIDTH)
+        self.assertGreater(hud.socket_center(0)[1], SCREEN_HEIGHT - 80)

@@ -184,7 +184,7 @@ class SettingsMenuTests(unittest.TestCase):
                             MusicManager=Mock(return_value=music),
                             LoadingScreen=Mock(return_value=Mock(needs_level=True, phase='done', done=True)),
                             Level=factory, Player=Mock(return_value=Mock()),
-                            Background=Mock(return_value=Mock()), ColorHUD=Mock(),
+                            Background=Mock(return_value=Mock()), ColorHUD=Mock(), SettingsButton=Mock(return_value=Mock(clicked=Mock(return_value=False), hover=False)),
                             Camera=Mock(return_value=Mock(x=0, y=0, view_position=Mock(return_value=(0, 0)))),
                             ColorSystem=Mock(return_value=Mock())), \
              patch.multiple(pico2d, open_canvas=Mock(), close_canvas=close,
@@ -214,7 +214,7 @@ class SettingsMenuTests(unittest.TestCase):
                             SettingsMenu=Mock(return_value=menu), MusicManager=Mock(),
                             LoadingScreen=Mock(return_value=Mock(needs_level=True, phase='done', done=True)),
                             Level=Mock(return_value=Event(width=1792, height=672, is_tutorial=False)),
-                            Player=Mock(return_value=player), Background=Mock(return_value=background), ColorHUD=Mock(),
+                            Player=Mock(return_value=player), Background=Mock(return_value=background), ColorHUD=Mock(), SettingsButton=Mock(return_value=Mock(clicked=Mock(return_value=False), hover=False)),
                             Camera=Mock(return_value=Mock(x=0, y=0, view_position=Mock(return_value=(0, 0)))),
                             ColorSystem=Mock(return_value=colors)), \
              patch.multiple(pico2d, open_canvas=Mock(), close_canvas=Mock(),
@@ -229,3 +229,52 @@ class SettingsMenuTests(unittest.TestCase):
         player.update.assert_called_once_with(0.0)
         background.update.assert_called_once_with(0.0, player)
         player.keys.clear.assert_called_once()
+
+
+class SettingsCogTests(unittest.TestCase):
+    def test_clicking_the_cog_in_game_opens_settings_without_touching_colors(self):
+        import main
+        from code.hud import SettingsButton
+        from code.settings import SCREEN_HEIGHT
+        with patch('pico2d.load_image', return_value=Mock(w=96, h=96)):
+            cog = SettingsButton()
+        cx, cy = cog.center
+        click = Event(type=pico2d.SDL_MOUSEBUTTONDOWN, button=1, x=cx, y=SCREEN_HEIGHT - cy)
+        menu = Mock(volumes={'bgm': 80, 'sfx': 80})
+        player, colors, music = Mock(respawn_pending=False, waking_up=False), Mock(), Mock()
+        title = Mock(handle_event=Mock(return_value='new'))
+        start = Event(type=pico2d.SDL_MOUSEBUTTONDOWN, button=1, x=10, y=10)
+        frames = iter([[start], [click], [Event(type=pico2d.SDL_QUIT)]])
+        with patch.multiple(main, configure_fullscreen=Mock(), clear_canvas=Mock(),
+                            GameCursor=Mock(return_value=Mock(position=None)),
+                            RespawnFade=Mock(return_value=Mock(active=False)),
+                            TitleScreen=Mock(return_value=title),
+                            SettingsMenu=Mock(return_value=menu), MusicManager=Mock(return_value=music),
+                            LoadingScreen=Mock(return_value=Mock(needs_level=True, phase='done', done=True)),
+                            Level=Mock(return_value=Event(width=1792, height=672, is_tutorial=False)),
+                            Player=Mock(return_value=player), Background=Mock(return_value=Mock()),
+                            ColorHUD=Mock(), SettingsButton=Mock(return_value=cog),
+                            Camera=Mock(return_value=Mock(x=0, y=0, view_position=Mock(return_value=(0, 0)))),
+                            ColorSystem=Mock(return_value=colors)), \
+             patch.multiple(pico2d, open_canvas=Mock(), close_canvas=Mock(),
+                            update_canvas=Mock(), delay=Mock(), get_events=lambda: next(frames)):
+            main.main()
+        menu.open.assert_called_once_with(in_game=True)
+        colors.handle_event.assert_not_called()
+        music.play_click.assert_called()
+
+    def test_cog_sits_top_right_and_only_its_circle_is_clickable(self):
+        from code.hud import SettingsButton
+        from code.settings import SCREEN_HEIGHT, SCREEN_WIDTH
+        with patch('pico2d.load_image', return_value=Mock(w=96, h=96)):
+            cog = SettingsButton()
+        cx, cy = cog.center
+        self.assertGreater(cx, SCREEN_WIDTH - 80)
+        self.assertGreater(cy, SCREEN_HEIGHT - 80)
+        self.assertTrue(cog.contains(cx, cy))
+        self.assertFalse(cog.contains(cx - 60, cy))
+        cog.update(.5, (cx, cy))
+        self.assertTrue(cog.hover)
+        self.assertGreater(cog.angle, 0)
+        cog.update(.5, None)
+        self.assertFalse(cog.hover)

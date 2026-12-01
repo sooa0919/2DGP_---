@@ -240,6 +240,7 @@ class PlatformerTests(unittest.TestCase):
              patch.object(game, "TitleScreen", return_value=Mock(handle_event=Mock(return_value='new'))), \
              patch.object(game, "Tutorial", return_value=Mock(paused=False)), \
              patch.object(game, "ColorHUD", return_value=Mock()), \
+             patch.object(game, "SettingsButton", return_value=Mock(clicked=Mock(return_value=False), hover=False)), \
              patch.object(game, "Player", return_value=self.player), \
              patch.object(game, "configure_fullscreen"), patch.object(game, "GameCursor", return_value=Mock(position=None)), \
              patch.object(game, "clear_canvas"), \

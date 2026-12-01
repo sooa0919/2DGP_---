@@ -134,6 +134,7 @@ class BlueColorTests(unittest.TestCase):
              patch.object(game, "Player", return_value=self.player), \
              patch.object(game, "Background", return_value=Mock()), \
              patch.object(game, "ColorHUD", return_value=Mock()), \
+             patch.object(game, "SettingsButton", return_value=Mock(clicked=Mock(return_value=False), hover=False)), \
              patch.object(game, "Camera", return_value=SimpleNamespace(
                  x=1900, y=0, follow=lambda x, y, dt: None, view_position=lambda *offset: (1900, 0))), \
              patch.object(game, "configure_fullscreen"), patch.object(game, "clear_canvas"), patch.object(game, "GameCursor", return_value=Mock(position=None)), \

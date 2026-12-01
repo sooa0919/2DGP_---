@@ -1,4 +1,5 @@
-"""The color HUD: three sockets for the colors the character can hold.
+"""The color HUD: three sockets for the colors the character can hold,
+and the settings cog in the top right corner.
 
 There is no text. The held color's orb glows in its socket, the others wait
 as faint orbs with their 1-3 keycaps, and a refused click shakes the socket
@@ -7,18 +8,18 @@ it is about and, when something needs a color, pops a bubble showing it.
 import math
 
 from .display import load_smooth_image
-from .settings import IMAGE_ROOT, SCREEN_HEIGHT
+from .settings import IMAGE_ROOT, SCREEN_HEIGHT, SCREEN_WIDTH
 
 COLORS = ('blue', 'green', 'yellow')
 
 
 class ColorHUD:
-    SOCKET = 56
-    ORB = 34
-    KEY = 22
-    SPACING = 64
-    LEFT = 48
-    TOP_MARGIN = 46
+    SOCKET = 68
+    ORB = 42
+    KEY = 26
+    HALO = 112
+    SPACING = 80
+    TOP_MARGIN = 54
     POP_TIME = .3
     SHAKE_TIME = .45
     BUBBLE_TIME = 1.4
@@ -41,7 +42,8 @@ class ColorHUD:
         self.bubble = None  # (color, world point, age)
 
     def socket_center(self, index):
-        return self.LEFT + index * self.SPACING, SCREEN_HEIGHT - self.TOP_MARGIN
+        # Centred along the top of the screen.
+        return SCREEN_WIDTH / 2 + (index - 1) * self.SPACING, SCREEN_HEIGHT - self.TOP_MARGIN
 
     def update(self, dt, player, colors):
         self.time += dt
@@ -90,7 +92,7 @@ class ColorHUD:
                 pulse = .5 + .5 * math.sin(self.time * 2.4)
                 halo = self.halos[color]
                 halo.opacify(.45 + .2 * pulse)
-                halo.draw(x, y, 92, 92)
+                halo.draw(x, y, self.HALO, self.HALO)
                 halo.opacify(1.0)
                 size = self.ORB * self.pop(self.pop_age / self.POP_TIME)
                 orb.draw(x, y + 1.5 * math.sin(self.time * 2.4), size, size)
@@ -108,7 +110,7 @@ class ColorHUD:
                 # Number keys switch the held color.
                 key = self.keys[color]
                 key.opacify(1.0 if color == self.held else .7)
-                key.draw(x + 19, y - 21, self.KEY, self.KEY)
+                key.draw(x + 23, y - 26, self.KEY, self.KEY)
                 key.opacify(1.0)
         if self.bubble is not None:
             self.draw_bubble(camera_x, camera_y)
@@ -128,3 +130,41 @@ class ColorHUD:
         # The bubble's round part sits a little above the image centre.
         orb.draw(x, y + h * .08, 26 * scale, 26 * scale)
         orb.opacify(1.0)
+
+
+class SettingsButton:
+    """A parchment cog in the top right; clicking it opens the settings."""
+    SIZE = 48
+    MARGIN = 40
+
+    def __init__(self):
+        folder = IMAGE_ROOT / 'ui/illustrated'
+        self.image = load_smooth_image(str(folder / 'hud_gear.png'))
+        self.hover_image = load_smooth_image(str(folder / 'hud_gear_hover.png'))
+        self.hover = False
+        self.angle = 0.0
+
+    @property
+    def center(self):
+        return SCREEN_WIDTH - self.MARGIN, SCREEN_HEIGHT - self.MARGIN
+
+    def contains(self, x, y):
+        """`x`, `y` in game coordinates (origin at the bottom left)."""
+        cx, cy = self.center
+        return (x - cx) ** 2 + (y - cy) ** 2 <= (self.SIZE / 2 + 4) ** 2
+
+    def clicked(self, event):
+        import pico2d
+        return (event.type == pico2d.SDL_MOUSEBUTTONDOWN and event.button == pico2d.SDL_BUTTON_LEFT
+                and self.contains(event.x, SCREEN_HEIGHT - event.y))
+
+    def update(self, dt, mouse):
+        self.hover = mouse is not None and self.contains(*mouse)
+        # The cog turns a little while the cursor rests on it.
+        if self.hover:
+            self.angle += dt * 1.6
+
+    def draw(self):
+        x, y = self.center
+        image = self.hover_image if self.hover else self.image
+        image.rotate_draw(self.angle, x, y, self.SIZE, self.SIZE)

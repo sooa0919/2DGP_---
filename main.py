@@ -19,7 +19,7 @@ from code.settings_menu import SettingsMenu
 from code.audio import MusicManager
 from code.respawn import RespawnFade
 from code.cursor import GameCursor
-from code.hud import ColorHUD
+from code.hud import ColorHUD, SettingsButton
 
 
 def scene_position(camera, level):
@@ -62,7 +62,7 @@ def main():
         collision_debug = CollisionDebug()
         respawn = RespawnFade()
         background = None
-        hud = None
+        hud = gear = None
         previous = perf_counter()
         running = True
         while running:
@@ -97,7 +97,7 @@ def main():
                             respawn.reset()
                             title = TitleScreen(on_click=music.play_click)
                             music.play('title')
-                            level = background = player = camera = colors = tutorial = hud = None
+                            level = background = player = camera = colors = tutorial = hud = gear = None
                         previous = perf_counter()
                         dt = 0.0
                         break
@@ -115,7 +115,10 @@ def main():
                         settings_ui.open(in_game=False)
                         settings_open = True
                 else:
-                    if event.type == pico2d.SDL_KEYDOWN and event.key == pico2d.SDLK_ESCAPE:
+                    gear_clicked = gear is not None and gear.clicked(event)
+                    if gear_clicked:
+                        music.play_click()
+                    if gear_clicked or (event.type == pico2d.SDL_KEYDOWN and event.key == pico2d.SDLK_ESCAPE):
                         if settings_ui is None:
                             settings_ui = SettingsMenu(on_click=music.play_click)
                         settings_ui.open(in_game=True)
@@ -160,6 +163,7 @@ def main():
                     colors.on_change = color_feedback(music, background, player)
                     tutorial = Tutorial() if getattr(level, 'is_tutorial', False) else None
                     hud = ColorHUD()
+                    gear = SettingsButton()
                     title = None
                     loading.ready = True
                     previous = perf_counter()
@@ -212,6 +216,9 @@ def main():
                 tutorial.draw(level, player, colors, view_x, view_y)
             if hud:
                 hud.draw(view_x, view_y)
+            if gear:
+                gear.update(dt, cursor.position if loading is None and not settings_open else None)
+                gear.draw()
             if settings_open:
                 settings_ui.draw()
             if loading is not None:
@@ -224,7 +231,8 @@ def main():
                        and not player.waking_up and (not tutorial or not tutorial.paused))
             cursor.tint = player.color
             cursor.hover = bool(playing and cursor.position and colors.target_at(
-                cursor.position[0] + view_x, cursor.position[1] + view_y, level, player))
+                cursor.position[0] + view_x, cursor.position[1] + view_y, level, player)) or bool(
+                gear and gear.hover)
             cursor.draw()
             pico2d.update_canvas()
             pico2d.delay(0.001)

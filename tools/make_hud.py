@@ -6,6 +6,7 @@
 * hud_halo_<color>: a soft light around the held orb.
 * hud_key_<n>: small number keycaps for switching colors.
 * hud_bubble: a parchment speech bubble that shows the color something needs.
+* hud_gear / hud_gear_hover: the settings button, a parchment cog.
 """
 import math
 import sys
@@ -14,7 +15,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from make_ui_icons import (FOLDER, SS, INK, FACE, FACE_LIGHT, SIDE, SIDE_DARK, LEAF, LEAF_DARK, LEAF_LIGHT,
+from make_ui_icons import (FOLDER, SS, INK, FACE, FACE_LIGHT, SIDE, SIDE_DARK, LEAF, LEAF_DARK, LEAF_LIGHT, GLOW,
                            mask, paint, ring, finish, keycap, leaf_outline)
 
 ORB_COLORS = {'blue': ((92, 186, 255), (190, 232, 255), (40, 112, 190)),
@@ -100,6 +101,36 @@ def bubble():
     return finish(image, size)
 
 
+def gear(hover):
+    """A parchment cog with eight teeth and a hollow centre."""
+    size = (48, 48)
+    image = Image.new('RGBA', (size[0] * SS, size[1] * SS), (0, 0, 0, 0))
+    c = 24 * SS
+    shape = mask(size)
+    draw = ImageDraw.Draw(shape)
+    draw.ellipse([c - 15 * SS, c - 15 * SS, c + 15 * SS, c + 15 * SS], fill=255)
+    for k in range(8):
+        a = k * math.pi / 4
+        pts = []
+        for da, r in ((-.2, 13), (-.13, 21), (.13, 21), (.2, 13)):
+            pts.append((c + math.cos(a + da) * r * SS, c + math.sin(a + da) * r * SS))
+        draw.polygon(pts, fill=255)
+    shape = shape.filter(ImageFilter.GaussianBlur(SS * .6)).point(lambda v: 255 if v > 120 else 0)
+    hole = ellipse(size, (17, 17, 31, 31))
+    shape = ImageChops.subtract(shape, hole)
+    if hover:
+        paint(image, GLOW, shape.filter(ImageFilter.MaxFilter(5 * SS + 1)).filter(ImageFilter.GaussianBlur(2 * SS)), 200)
+    paint(image, SIDE, shape)
+    face = ImageChops.subtract(shape, ImageChops.offset(shape, 0, -2 * SS))
+    paint(image, (255, 252, 242) if hover else FACE, ImageChops.subtract(shape, face))
+    paint(image, FACE_LIGHT, ImageChops.subtract(shape, ImageChops.offset(shape, 2 * SS, 2 * SS)), 230)
+    paint(image, SIDE_DARK, face, 200)
+    # A thin inner ring around the hollow, like the HUD sockets.
+    paint(image, INK, ring(hole, SS // 2), 220)
+    paint(image, INK, ring(shape, SS // 2 + 1))
+    return finish(image, size)
+
+
 def main():
     FOLDER.mkdir(parents=True, exist_ok=True)
     socket().save(FOLDER / 'hud_socket.png')
@@ -109,6 +140,8 @@ def main():
     for n in '123':
         keycap(n, 40, False).save(FOLDER / f'hud_key_{n}.png')
     bubble().save(FOLDER / 'hud_bubble.png')
+    gear(False).save(FOLDER / 'hud_gear.png')
+    gear(True).save(FOLDER / 'hud_gear_hover.png')
 
 
 if __name__ == '__main__':
