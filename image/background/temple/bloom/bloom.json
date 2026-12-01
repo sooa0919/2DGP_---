@@ -62,6 +62,78 @@
   ],
   "props": true
  },
+ "far_mixer": {
+  "box": [
+   3110,
+   120,
+   3431,
+   401
+  ],
+  "props": true
+ },
+ "garden_mixer": {
+  "box": [
+   4170,
+   120,
+   4491,
+   401
+  ],
+  "props": true
+ },
+ "fountain": {
+  "box": [
+   2860,
+   107,
+   3141,
+   368
+  ],
+  "props": true
+ },
+ "far_sprout": {
+  "box": [
+   2980,
+   99,
+   3241,
+   340
+  ],
+  "props": true
+ },
+ "garden_crystal": {
+  "box": [
+   3890,
+   110,
+   4171,
+   371
+  ],
+  "props": true
+ },
+ "garden_sprout": {
+  "box": [
+   4040,
+   99,
+   4301,
+   340
+  ],
+  "props": true
+ },
+ "lily": {
+  "box": [
+   3420,
+   35,
+   3981,
+   336
+  ],
+  "props": true
+ },
+ "bloom": {
+  "box": [
+   4410,
+   12,
+   4751,
+   473
+  ],
+  "props": true
+ },
  "seal": {
   "box": [
    2595,
@@ -100,10 +172,10 @@
  },
  "relic_blue": {
   "box": [
-   3055,
-   110,
-   3356,
-   391
+   4795,
+   565,
+   5096,
+   846
   ],
   "props": true
  }

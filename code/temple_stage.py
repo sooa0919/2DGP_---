@@ -15,7 +15,14 @@ Map (left to right):
 * East gallery: a door sealed with blue and yellow, mixed in the mixer.
   Behind it, the yellow relic.
 * Crypt (under the east gallery): a pool. Taking its blue freezes it so it
-  can be crossed to the blue relic on the far ledge.
+  can be crossed to the far ledge.
+* Far ledge: a fountain (blue), a sprout (green) and a second mixer, by a
+  chasm that only a bridge of lily pads (blue and green) crosses.
+* Garden wing: a sun crystal, a sprout and a third mixer. A giant bud given
+  green and yellow opens and rises to the terrace with the blue relic.
+
+Falling into the chasm puts the character back on the last safe ground,
+without undoing anything.
 
 Colors move only one at a time and every ordinary device can be reclaimed,
 so there is always a way on: a vine's or the brazier's color can be taken
@@ -30,10 +37,10 @@ from .gimmicks import Vine
 from .settings import IMAGE_ROOT
 from .stage_devices import ColorSprout, ShapedWater, StageColorSource, StageDevice
 from .stage_geometry import SpanTerrain, terrain_spans
-from .temple_devices import Altar, Mixer, RelicPedestal, SealDoor
+from .temple_devices import Altar, BloomLift, LilyBridge, Mixer, RelicPedestal, SealDoor
 from .tutorial_stage import LightPillar, TutorialStage
 
-WIDTH, HEIGHT = 3400, 1200
+WIDTH, HEIGHT = 5200, 1200
 FLOOR = 80
 WEST_GALLERY = (30, 520, 1180, 560)  # left, bottom, right, top
 EAST_GALLERY = (2530, 520, 3370, 560)
@@ -51,9 +58,21 @@ ALTAR = (1610, DAIS_TOP, 1790, 330)
 BRAZIER = (2010, FLOOR, 2110, 200)
 PILLARS = ((2170, 200, 2260), (2290, 320, 2380), (2410, 440, 2500))  # left, top, right
 SEAL = (2720, EAST_GALLERY[3], 2770, 860)
+CHASM = (3500, 3900)  # Bottomless, between the far ledge and the garden.
+GROUND = FAR_LEDGE[1]  # The far ledge's and the garden's floor.
+TERRACE = (4650, 600, WIDTH - 30, 640)  # Right against the flower's path.
+FOUNTAIN = (2960, GROUND, 3040, GROUND + 105)
+FAR_SPROUT = (3110, GROUND + 34)
+FAR_MIXER = (3200, GROUND, 3340, GROUND + 150)
+LILY = (3420, GROUND, 3500, GROUND + 120)  # The lily stalk at the chasm's edge.
+GARDEN_CRYSTAL = (3990, GROUND, 4070, GROUND + 110)
+GARDEN_SPROUT = (4170, GROUND + 34)
+GARDEN_MIXER = (4260, GROUND, 4400, GROUND + 150)
+BLOOM = (4510, GROUND, 4650, GROUND + 115)  # The giant bud; its flower rides up to the terrace.
+BLOOM_LOW = GROUND  # Flush with the floor: stand at the bud and it carries you up.
 RELICS = {'green': (290, WEST_GALLERY[3], 380, WEST_GALLERY[3] + 130),
           'yellow': (3160, EAST_GALLERY[3], 3250, EAST_GALLERY[3] + 130),
-          'blue': (3160, FAR_LEDGE[1], 3250, FAR_LEDGE[1] + 130)}
+          'blue': (4900, TERRACE[3], 4990, TERRACE[3] + 130)}
 RESTORE_DELAY = 1.2  # After the last relic, before color starts flowing back.
 RESTORE_TIME = 4.0
 END_HOLD = 2.5  # Seconds with the world in color before the ending.
@@ -76,18 +95,24 @@ def terrain_polygons():
              + _stairs(right, FLOOR, right - 60, DAIS_TOP, 6)[::-1]
              + [(right, FLOOR), (POOL_SPAN[0], FLOOR), (POOL_SPAN[0] + 10, 30), (POOL_SPAN[0] + 30, 6),
                 (POOL_SPAN[1] - 20, 6), (POOL_SPAN[1] - 4, 40), (FAR_LEDGE[0], FAR_LEDGE[1]),
-                (WIDTH + 40, FAR_LEDGE[1]), (WIDTH + 40, -40), (-40, -40)])
+                (CHASM[0], GROUND), (CHASM[0], -40), (-40, -40)])
+    garden = [(CHASM[1], -40), (CHASM[1], GROUND), (WIDTH + 40, GROUND), (WIDTH + 40, -40)]
+    tl, tb, tr, tt = TERRACE
     gl, gb, gr, gt = WEST_GALLERY
     el, eb, er, et = EAST_GALLERY
     return [
         floor,
+        garden,
         [(-40, FLOOR), (30, FLOOR), (30, 900), (-40, 900)],  # West wall.
-        [(3370, FAR_LEDGE[1]), (WIDTH + 40, FAR_LEDGE[1]), (WIDTH + 40, 860), (3370, 860)],  # East wall.
+        [(3370, 520), (3440, 520), (3440, 860), (3370, 860)],  # The sanctum's end wall.
+        [(WIDTH - 30, GROUND), (WIDTH + 40, GROUND), (WIDTH + 40, 1000), (WIDTH - 30, 1000)],  # East wall.
         [(-40, 900), (1250, 900), (1250, HEIGHT + 40), (-40, HEIGHT + 40)],  # West ceiling.
         [(1250, 1120), (2150, 1120), (2150, HEIGHT + 40), (1250, HEIGHT + 40)],  # Great hall's vault.
-        [(2150, 860), (WIDTH + 40, 860), (WIDTH + 40, HEIGHT + 40), (2150, HEIGHT + 40)],  # East ceiling.
+        [(2150, 860), (3440, 860), (3440, HEIGHT + 40), (2150, HEIGHT + 40)],  # East ceiling.
+        [(3440, 1000), (WIDTH + 40, 1000), (WIDTH + 40, HEIGHT + 40), (3440, HEIGHT + 40)],  # Garden's vault.
         [(gl, gb), (gr, gb), (gr, gt), (gl, gt)],
         [(el, eb), (er, eb), (er, et), (el, et)],
+        [(tl, tb), (tr, tb), (tr, tt), (tl, tt)],
     ]
 
 
@@ -146,7 +171,12 @@ class TempleStage(SpanTerrain, Level):
         # Ordinary sources: their colors can go anywhere but the altar.
         self.sun_crystal = StageColorSource(*SUN_CRYSTAL, '해의 수정', 'sun_crystal', 'yellow')
         self.sprout = ColorSprout(*SPROUT, 'green')
-        self.color_sources = [self.sun_crystal, self.sprout]
+        self.fountain = StageColorSource(*FOUNTAIN, '샘', 'fountain', 'blue')
+        self.far_sprout = ColorSprout(*FAR_SPROUT, 'green')
+        self.garden_crystal = StageColorSource(*GARDEN_CRYSTAL, '정원의 수정', 'sun_crystal', 'yellow')
+        self.garden_sprout = ColorSprout(*GARDEN_SPROUT, 'green')
+        self.color_sources = [self.sun_crystal, self.sprout, self.fountain, self.far_sprout,
+                              self.garden_crystal, self.garden_sprout]
         self.pool = ShapedWater(pool_polygon(self.platforms))
         self.water = [self.pool]
         self.vines = [Vine(*VINE[:2], VINE[2], VINE[3], 0, '서쪽 덩굴', cap_right=VINE[2])]
@@ -155,6 +185,9 @@ class TempleStage(SpanTerrain, Level):
         self.pillars = [LightPillar(left, top, right, FLOOR, i * LightPillar.STAGGER)
                         for i, (left, top, right) in enumerate(PILLARS)]
         self.mixer = Mixer(*MIXER)
+        self.mixers = [self.mixer, Mixer(*FAR_MIXER), Mixer(*GARDEN_MIXER)]
+        self.lily = LilyBridge(*LILY, CHASM, GROUND)
+        self.bloom = BloomLift(*BLOOM, BLOOM_LOW, TERRACE[3])
         self.seal = SealDoor(*SEAL, 'blue+yellow')
         self.relics = {color: RelicPedestal(*box, color, f'{NAMES[color]}의 성물')
                        for color, box in RELICS.items()}
@@ -166,7 +199,8 @@ class TempleStage(SpanTerrain, Level):
     # What color can reach, and what lights up.
     @property
     def devices(self):
-        return self.vines + [self.lamp, self.mixer, self.seal, self.altar] + list(self.relics.values())
+        return (self.vines + [self.lamp, self.seal, self.lily, self.bloom, self.altar] + self.mixers
+                + list(self.relics.values()))
 
     @property
     def light_switches(self):
@@ -184,7 +218,8 @@ class TempleStage(SpanTerrain, Level):
             return under
         if not player.grounded:
             return 'stone' if under is not None else None
-        leaves = [leaf for vine in self.vines for leaf in vine.grown_leaves()]
+        leaves = [leaf for vine in self.vines for leaf in vine.grown_leaves()] + self.lily.platforms()
+        leaves.append(self.bloom.lift.platform())
         if any(p.left <= player.x < p.right and abs(player.bottom - p.top) <= 2 for p in leaves):
             return None
         return 'stone'
@@ -204,6 +239,26 @@ class TempleStage(SpanTerrain, Level):
         self.water_time = 0.0
         self.complete = False
         self.finale_time = None  # Seconds since the last relic was offered.
+        self.safe_spot = self.spawn  # Last firm ground stood on, for a fall into the chasm.
+        self._mix_states = {}
+
+    def _remember_safe_ground(self, player):
+        if not player.grounded or player.bottom < GROUND - 2:
+            return
+        column = int(player.x // 2) * 2
+        if any(p.bottom <= 0 and abs(p.center_top - player.bottom) <= 3
+               for p in self._terrain_columns.get(column, ())):
+            self.safe_spot = (player.x, player.bottom)
+
+    def soft_respawn(self, player):
+        """Back on the last firm ground after a fall, with everything as it was."""
+        player.x, floor = self.safe_spot
+        player.y = floor + player.FOOT_OFFSET
+        player.velocity_y = 0.0
+        player.grounded = True
+        player.respawn_pending = False
+        player.keys.clear()
+        player.ignored_platforms.clear()
 
     light_slabs = TutorialStage.light_slabs
     _move_pillars = TutorialStage._move_pillars
@@ -213,6 +268,8 @@ class TempleStage(SpanTerrain, Level):
         result += self.light_slabs
         for vine in self.vines:
             result += vine.grown_leaves()
+        result += self.lily.platforms()
+        result.append(self.bloom.lift.platform())
         door = self.seal.platform()
         if door is not None:
             result.append(door)
@@ -239,13 +296,24 @@ class TempleStage(SpanTerrain, Level):
                 if self.on_vine is not None:
                     self.on_vine(vine.active, False)
             vine.update(dt)
-        for device in (self.mixer, self.seal, self.altar, *self.relics.values()):
+        for device in (*self.mixers, self.seal, self.altar, self.lily, *self.relics.values()):
             device.update(dt)
+        # The lily pads and the flower grow with the vine's sound.
+        for device in (self.lily, self.bloom):
+            if device.active != self._mix_states.get(id(device), False):
+                self._mix_states[id(device)] = device.active
+                if self.on_vine is not None:
+                    self.on_vine(device.active, True)
+        before = self.bloom.lift.top
+        self.bloom.lift.update(dt, player, self.collision_platforms_near(player.left, player.right))
         if self.pool.has_blue:
             self.water_time += dt
         self._move_pillars(dt, player)
         if self.seal.opening:
             self.moving.add('door')
+        if self.bloom.lift.top != before:
+            self.moving.add('elevator')
+        self._remember_safe_ground(player)
         if self.altar.complete:
             self.finale_time = 0.0 if self.finale_time is None else self.finale_time + dt
             if self.finale_time >= RESTORE_DELAY + RESTORE_TIME + END_HOLD:

@@ -315,7 +315,7 @@ def backwall(rng):
     paint(image, INK, outline(sun, SS))
     # Banners hanging from some capitals.
     for x, color in ((510, (150, 60, 50)), (850, (60, 90, 150)), (1530, (150, 60, 50)), (1870, (60, 90, 150)),
-                     (2550, (90, 130, 70)), (3230, (150, 60, 50))):
+                     (2550, (90, 130, 70)), (3230, (150, 60, 50)), (4250, (90, 130, 70)), (4930, (60, 90, 150))):
         top = 760 if 1250 < x < 2150 else 640
         banner = Image.new('L', image.size, 0)
         length = rng.uniform(170, 240)
@@ -570,9 +570,44 @@ def props(image, d, P, rng):
     rubble(image, d, P, 2990, ledge, rng)
     tablet(image, d, P, 3080, ledge, 'blue')
     plant(image, d, P, 3330, ledge, rng)
+    # The garden wing: lush, with plants everywhere, lanterns and a guardian at the terrace.
+    ground, terrace = T.GROUND, T.TERRACE[3]
+    for x in (3930, 4120, 4470, 4700, 4820, 5080):
+        plant(image, d, P, x, ground, rng)
+    urn(image, d, P, 4460, ground, 56, sage, (236, 226, 196))
+    statue(image, d, P, 5120, ground)
+    for x in (4720, 5080):
+        plant(image, d, P, x, terrace, rng)
+    urn(image, d, P, 4800, terrace, 60, cool, (236, 226, 196))
+    candles(image, d, P, 5030, terrace)
+    tablet(image, d, P, 5130, terrace, 'blue')
+    for x in (3700, 4200, 4900):
+        lantern(image, d, P, x, 1000, 830)
+    niche(image, d, P, 4300, 420)
     for x, y, sx, sy in ((30, 900, 1, -1), (1250, 1120, -1, -1), (1250, 1120, 1, -1), (2150, 860, 1, -1),
-                         (3370, 860, -1, -1), (30, 520, 1, -1), (3370, 520, -1, -1)):
+                         (3370, 860, -1, -1), (30, 520, 1, -1), (3370, 520, -1, -1), (T.WIDTH - 30, 1000, -1, -1),
+                         (3440, 1000, 1, -1)):
         cobweb(d, P, x, y, sx, sy)
+    # Ivy climbing the garden's walls and columns.
+    for x in (3740, 4080, 4420, 4760, 5100):
+        draw_ivy(image, d, P, x, ground, rng)
+
+
+def draw_ivy(image, d, P, x, base, rng):
+    y = base
+    pts = []
+    while y < base + rng.uniform(300, 520):
+        pts.append(P(x + 10 * math.sin(y / 40), y))
+        y += 8
+    d.line(pts, fill=MOSS_DARK + (255,), width=2 * SS)
+    for k in range(0, len(pts), 3):
+        px, py = pts[k]
+        side = 1 if k % 2 else -1
+        leaf = [(px, py), (px + side * 14 * SS, py - 6 * SS), (px + side * 6 * SS, py + 6 * SS)]
+        m = Image.new('L', image.size, 0)
+        ImageDraw.Draw(m).polygon(leaf, fill=255)
+        paint(image, MOSS, m)
+        paint(image, INK, outline(m, max(1, SS // 2)), 160)
 
 
 def emblem(d, color, cx, cy, r, P, fill):
@@ -692,7 +727,8 @@ def flame():
 
 
 def mixer():
-    """A font with a cup on each side for a color, and a bowl between them where they meet."""
+    """A font with a cup on each side for a color, a bowl between them where
+    they meet, and a sign of three overlapping circles above."""
     w, h = 140, 150
     image, d, P, s = canvas(w, h)
     shape(image, [P(40, 0), P(100, 0), P(92, 16), P(48, 16)], STONE, s, STONE_TOP)
@@ -718,6 +754,10 @@ def mixer():
     for k in range(6):
         x = 48 + k * 9
         d.line([P(x, 86), P(x + 3, 80), P(x + 6, 86)], fill=GOLD_DARK + (255,), width=s)
+    for k, color in enumerate(('blue', 'green', 'yellow')):
+        a = math.pi / 2 + 2 * math.pi * k / 3
+        cx, cy = 70 + math.cos(a) * 6, 138 + math.sin(a) * 6
+        d.ellipse([*P(cx - 9, cy + 9), *P(cx + 9, cy - 9)], outline=ORB[color][0] + (255,), width=2 * s)
     pts = [P(70 + 5 * math.sin(t / 3), 20 + t * 2.4) for t in range(20)]
     d.line(pts, fill=(108, 140, 70, 255), width=2 * s)
     for t in (4, 9, 14):
@@ -862,6 +902,101 @@ def pool_frames():
     return frames
 
 
+def fountain():
+    """A stone basin with a spout in the wall behind it: the far ledge's blue."""
+    w, h = 80, 105
+    image, d, P, s = canvas(w, h)
+    shape(image, [P(30, 0), P(50, 0), P(46, 30), P(34, 30)], STONE, s, STONE_TOP)
+    bowl = [P(4, 56), P(76, 56), P(66, 34), P(54, 28), P(26, 28), P(14, 34)]
+    shape(image, bowl, (176, 162, 136), s, (206, 192, 164))
+    d.ellipse([*P(8, 62), *P(72, 50)], fill=(120, 200, 240, 255), outline=INK + (255,), width=s)
+    d.ellipse([*P(20, 59), *P(44, 54)], fill=(220, 244, 255, 255))
+    d.line([P(8, 50), P(72, 50)], fill=GOLD + (255,), width=2 * s)
+    shape(image, [P(30, 80), P(50, 80), P(50, 100), P(30, 100)], STONE, s, STONE_TOP)  # The spout's head.
+    d.ellipse([*P(35, 94), *P(45, 84)], fill=(60, 54, 48, 255), outline=INK + (255,))
+    for k in range(3):  # Falling water.
+        d.line([P(38 + k * 2, 86), P(37 + k * 3, 60)], fill=(170, 225, 250, 230), width=2 * s)
+    emblem(d, 'blue', 40, 14, 7, P, GOLD_DARK + (255,))
+    return finish(image, w, h)
+
+
+def lily_stalk():
+    """A thick lotus stalk rising at the chasm's edge, a closed bud on top."""
+    w, h = 80, 120
+    image, d, P, s = canvas(w, h)
+    shape(image, [P(30, 0), P(50, 0), P(46, 80), P(34, 80)], (98, 150, 120), s, (140, 194, 158))
+    for k in range(5):
+        d.line([P(33 + k * 3, 4), P(36 + k * 2, 78)], fill=(70, 120, 92, 255), width=s)
+    for side in (-1, 1):  # Two big leaves at its foot.
+        shape(image, [P(40, 18), P(40 + side * 38, 26), P(40 + side * 30, 8)], (110, 170, 130), s, (156, 210, 170))
+    bud = [P(40, 118), P(56, 96), P(52, 80), P(28, 80), P(24, 96)]
+    shape(image, bud, (150, 196, 220), s, (206, 232, 246))
+    for k in (-8, 0, 8):
+        d.line([P(40 + k, 82), P(40 + k * .4, 112)], fill=(100, 150, 190, 255), width=s)
+    return finish(image, w, h)
+
+
+def lily_pad():
+    """A broad lily pad seen from the side, a small flower on it."""
+    w, h = 96, 34
+    image, d, P, s = canvas(w, h)
+    pad = [P(2, 14), P(10, 22), P(48, 26), P(86, 22), P(94, 14), P(86, 6), P(48, 2), P(10, 6)]
+    shape(image, pad, (96, 168, 128), s, (150, 212, 168))
+    d.line([P(48, 24), P(48, 4)], fill=(70, 130, 96, 255), width=s)
+    for k in (-1, 1):
+        d.line([P(48, 14), P(48 + k * 36, 20)], fill=(70, 130, 96, 255), width=s)
+        d.line([P(48, 14), P(48 + k * 36, 8)], fill=(70, 130, 96, 255), width=s)
+    for k in range(5):  # A small blue-white flower.
+        a = math.pi * k / 4
+        x, y = 62 + math.cos(a) * 6, 28 + math.sin(a) * 4
+        shape(image, [P(62, 26), P(x - 2, y), P(x + 2, y + 2)], (210, 236, 250), s)
+    return finish(image, w, h)
+
+
+def bloom_bud():
+    """A giant closed bud of green and gold, waiting for both."""
+    w, h = 140, 115
+    image, d, P, s = canvas(w, h)
+    for side in (-1, 1):
+        shape(image, [P(70, 6), P(70 + side * 66, 22), P(70 + side * 40, 2)], MOSS, s, MOSS_LIGHT)
+    bud = [P(70, 112), P(102, 76), P(98, 40), P(84, 20), P(56, 20), P(42, 40), P(38, 76)]
+    shape(image, bud, (140, 190, 90), s, (190, 222, 130))
+    for k, color in ((-1, (226, 196, 90)), (1, (226, 196, 90))):  # Gold petal tips peeking out.
+        shape(image, [P(70, 110), P(70 + k * 22, 80), P(70 + k * 6, 70)], color, s, (255, 236, 160))
+    d.line([P(70, 22), P(70, 104)], fill=(98, 140, 60, 255), width=s)
+    shape(image, [P(60, 0), P(80, 0), P(78, 22), P(62, 22)], (110, 150, 70), s, (150, 190, 100))
+    return finish(image, w, h)
+
+
+def bloom_flower():
+    """The open flower the character rides: a wide cup of gold-green petals."""
+    w, h = 160, 64
+    image, d, P, s = canvas(w, h)
+    for k in range(7):  # Back petals, then front ones.
+        a = math.pi * (k + .5) / 7
+        tip = (80 + math.cos(a) * 78, 20 + math.sin(a) * 42)
+        shape(image, [P(80 - 12, 20), P(*tip), P(80 + 12, 20)], (236, 210, 96), s, (255, 240, 170))
+    d.ellipse([*P(30, 34), *P(130, 10)], fill=(176, 206, 100, 255), outline=INK + (255,), width=s)
+    for k in range(9):
+        x = 40 + k * 10
+        d.ellipse([*P(x - 3, 26), *P(x + 3, 20)], fill=(255, 224, 120, 255), outline=INK + (180,))
+    for k in (-1, 1):
+        shape(image, [P(80, 12), P(80 + k * 60, 8), P(80 + k * 20, 0)], MOSS, s, MOSS_LIGHT)
+    return finish(image, w, h)
+
+
+def bloom_stem():
+    """A section of the flower's stem, stretched to its height in code."""
+    w, h = 40, 120
+    image, d, P, s = canvas(w, h)
+    shape(image, [P(12, 0), P(28, 0), P(28, h), P(12, h)], (110, 160, 80), s, (160, 204, 120), ink=False)
+    d.line([P(12, 0), P(12, h)], fill=INK + (255,), width=s)
+    d.line([P(28, 0), P(28, h)], fill=INK + (255,), width=s)
+    for y in (30, 90):
+        shape(image, [P(28, y), P(38, y + 12), P(28, y + 8)], MOSS, s, MOSS_LIGHT)
+    return image.resize((w, h), Image.LANCZOS)
+
+
 def pillars():
     TS.PILLAR_H = 460  # Tall enough to reach from under the floor to the highest top.
     for i in range(len(T.PILLARS)):
@@ -889,6 +1024,12 @@ def main():
     for f, frame in enumerate(frames):
         frame.save(OUT / f'pool_{f}.png')
     gray(frames[0]).save(OUT / 'pool_gray.png')
+    save_pair(fountain(), 'fountain')
+    save_pair(lily_stalk(), 'lily_stalk')
+    save_pair(lily_pad(), 'lily_pad')
+    save_pair(bloom_bud(), 'bloom_bud')
+    save_pair(bloom_flower(), 'bloom_flower')
+    save_pair(bloom_stem(), 'bloom_stem')
     pillars()
     left, bottom, right, top = T.VINE
     stem = saturate(make_vines.make_stem(round(top - bottom), seed=41))

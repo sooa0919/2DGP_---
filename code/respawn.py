@@ -42,7 +42,10 @@ class RespawnFade:
         if self.phase == 'out' and self.time >= self.FADE_OUT:
             self.phase, self.time = 'black', 0.0
         elif self.phase == 'black' and self.presented:
-            player.enter_level(level)
+            if hasattr(level, 'soft_respawn'):
+                level.soft_respawn(player)  # A big stage keeps its progress.
+            else:
+                player.enter_level(level)
             if getattr(level, 'is_tutorial', False):
                 player.start_wake_up()
             camera.snap_to(player.x, player.y)

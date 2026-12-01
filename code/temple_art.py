@@ -54,6 +54,12 @@ class TempleArt(StageArt):
         self.terrain = chunks('terrain')
         self.backwall = chunks('backwall')
         self.sun_crystal = pair('sun_crystal')
+        self.fountain = pair('fountain')
+        self.lily_stalk = pair('lily_stalk')
+        self.lily_pad = pair('lily_pad')
+        self.bloom_bud = pair('bloom_bud')
+        self.bloom_flower = pair('bloom_flower')
+        self.bloom_stem = pair('bloom_stem')
         self.brazier = pair('brazier')
         self.brazier_lit = load_smooth_image(str(folder / 'brazier_lit.png'))
         self.flame = load_smooth_image(str(folder / 'flame.png'))
@@ -155,8 +161,14 @@ class TempleArt(StageArt):
         if include_water:
             self.draw_water(camera_x, camera_y)
         vivid = self.vivid
-        crystal = level.sun_crystal
-        self.place(self.sun_crystal[crystal.active or vivid], T.SUN_CRYSTAL, camera_x, camera_y)
+        for source in level.color_sources:  # Crystals and the fountain (sprouts are drawn below).
+            images = {'sun_crystal': self.sun_crystal, 'fountain': self.fountain}.get(
+                getattr(source, 'sprite_name', None))
+            if images is not None:
+                self.place(images[source.active or vivid], (source.left, source.bottom, source.right, source.top),
+                           camera_x, camera_y)
+        self.draw_lily(camera_x, camera_y)
+        self.draw_bloom(camera_x, camera_y)
         self.draw_brazier(camera_x, camera_y)
         self.draw_pillars(camera_x, camera_y)
         self.draw_mixer(camera_x, camera_y)
@@ -196,8 +208,30 @@ class TempleArt(StageArt):
             self.sized(self.pillar_gem, gx, gy, 28, 28, camera_x, camera_y, lit)
 
     def draw_mixer(self, camera_x, camera_y):
-        mixer = self.level.mixer
-        self.place(self.mixer[bool(mixer.slots) or self.vivid], T.MIXER, camera_x, camera_y)
+        for mixer in self.level.mixers:
+            if self.visible(mixer.left - 90, mixer.right + 90, camera_x):
+                self.draw_one_mixer(mixer, camera_x, camera_y)
+
+    def draw_one_mixer(self, mixer, camera_x, camera_y):
+        cx = (mixer.left + mixer.right) / 2
+        # So it is seen from afar: a soft light of all three colors on the
+        # floor and the wall behind, and three motes circling over the bowl.
+        pulse = .5 + .5 * math.sin(self.time * 1.6 + cx * .01)
+        for k, color in enumerate(BASE):
+            a = self.time * .9 + k * 2 * math.pi / 3
+            self.draw_glow(color, cx + math.cos(a) * 34 - camera_x, mixer.bottom + 90 - camera_y, k + 20,
+                           210 + 40 * pulse)
+        self.place(self.mixer[bool(mixer.slots) or self.vivid], (mixer.left, mixer.bottom, mixer.right, mixer.top),
+                   camera_x, camera_y)
+        if not mixer.blended:
+            for k, color in enumerate(BASE):
+                a = self.time * 1.4 + k * 2 * math.pi / 3
+                x = cx + math.cos(a) * 30
+                y = mixer.bottom + self.MIXER_BOWL[1] + 46 + math.sin(a) * 9
+                mote = self.motes[color]
+                mote.opacify(.75 + .25 * math.sin(a))
+                mote.draw(x - camera_x, y - camera_y, 28, 28)
+                mote.opacify(1.0)
         bob = 2 * math.sin(self.time * 2.2)
         if mixer.blended:
             # The two colors swirl together in the bowl.
@@ -215,6 +249,37 @@ class TempleArt(StageArt):
             for (cx, cy), color in zip(self.MIXER_CUPS, mixer.slots):  # Each color in its own cup.
                 self.sized(self.orbs[color], mixer.left + cx, mixer.bottom + cy + 6 + bob, 24, 24,
                            camera_x, camera_y)
+
+    def draw_lily(self, camera_x, camera_y):
+        lily = self.level.lily
+        on = lily.active or self.vivid
+        self.place(self.lily_stalk[on], (lily.left, lily.bottom, lily.right, lily.top), camera_x, camera_y)
+        pad = self.lily_pad[on]
+        for k in range(lily.count):
+            grow = lily.pad_growth(k)
+            if grow <= 0:
+                continue
+            scale = self.pop(grow)
+            x = lily.span[0] + (k + .5) * lily.PAD
+            bob = 2 * math.sin(self.time * 1.7 + k)
+            w, h = 96 * scale, 34 * scale
+            self.place(pad, (x - w / 2, lily.deck - 22 + bob, x + w / 2, lily.deck - 22 + h + bob), camera_x, camera_y)
+
+    def draw_bloom(self, camera_x, camera_y):
+        bloom = self.level.bloom
+        lift = bloom.lift
+        on = bloom.active or self.vivid
+        cx = (bloom.left + bloom.right) / 2
+        if lift.top > lift.low + 2:  # The stem stretches under the rising flower.
+            self.place(self.bloom_stem[on], (cx - 20, bloom.bottom, cx + 20, lift.top - 20), camera_x, camera_y)
+        opened = bloom.open
+        if opened < 1:
+            self.place(self.bloom_bud[on], (bloom.left, bloom.bottom, bloom.right, bloom.top), camera_x, camera_y,
+                       1 - opened)
+        if opened > 0:
+            w, h = 160 * self.pop(opened), 64 * self.pop(opened)
+            self.place(self.bloom_flower[on], (cx - w / 2, lift.top - 34, cx + w / 2, lift.top - 34 + h),
+                       camera_x, camera_y)
 
     def draw_altar(self, camera_x, camera_y):
         altar = self.level.altar
@@ -318,9 +383,11 @@ class TempleArt(StageArt):
         lamp = level.lamp
         if not lamp.active:
             hints.append(('yellow', (lamp.left + lamp.right) / 2, lamp.bottom, (lamp.bottom + lamp.top) / 2, 20, 90))
-        seal = level.seal
-        if not seal.active:
-            for k, color in enumerate(parts(seal.required_color)):
-                hints.append((color, (seal.left + seal.right) / 2 + (k * 2 - 1) * 14, seal.bottom + 60, seal.bottom + 140,
-                              0, 70))
+        # Devices waiting for a mix show both its colors.
+        for device, (rise, glow) in ((level.seal, (60, 140)), (level.lily, (20, 70)), (level.bloom, (20, 70))):
+            if device.active:
+                continue
+            for k, color in enumerate(parts(device.required_color)):
+                hints.append((color, (device.left + device.right) / 2 + (k * 2 - 1) * 14, device.bottom + rise,
+                              device.bottom + glow, 0, 70))
         return hints

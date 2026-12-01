@@ -7,7 +7,7 @@ import pico2d
 from code.color_system import ColorSystem
 from code.colors import mix
 from code.player import Player
-from code.temple_stage import TempleStage, FLOOR, FAR_LEDGE, PILLARS, WEST_GALLERY, EAST_GALLERY
+from code.temple_stage import TempleStage, FLOOR, FAR_LEDGE, PILLARS, WEST_GALLERY, EAST_GALLERY, TERRACE, CHASM
 
 FPS = 60
 
@@ -176,10 +176,42 @@ class TempleTests(unittest.TestCase):
         self.walk(1700, jump_when_blocked=True)
         self.assertTrue(self.click(level.altar))
 
-        # Across the frozen pool to the blue relic.
-        self.walk(3200, jump_when_blocked=True)
+        # Across the frozen pool to the far ledge: blue and green make the lily bridge.
+        self.walk(2990, jump_when_blocked=True)
         self.on(FAR_LEDGE[1])
+        far_mixer, garden_mixer = level.mixers[1], level.mixers[2]
+        self.assertTrue(self.click(level.fountain))
+        self.walk(3220)
+        self.assertTrue(self.click(far_mixer))
+        self.walk(3110)
+        self.assertTrue(self.click(level.far_sprout))
+        self.walk(3220)
+        self.assertTrue(self.click(far_mixer))
+        self.assertTrue(self.click(far_mixer))
+        self.assertEqual(player.color, 'blue+green')
+        self.walk(3400)
+        self.assertTrue(self.click(level.lily))
+        self.tick(120)
+        self.walk(4030)
+        self.on(FAR_LEDGE[1])
+        # Green and yellow from the garden open the bloom, which rises to the terrace.
+        self.assertTrue(self.click(level.garden_crystal))
+        self.walk(4300)
+        self.assertTrue(self.click(garden_mixer))
+        self.walk(4170)
+        self.assertTrue(self.click(level.garden_sprout))
+        self.walk(4300)
+        self.assertTrue(self.click(garden_mixer))
+        self.assertTrue(self.click(garden_mixer))
+        self.assertEqual(player.color, 'green+yellow')
+        self.walk(4560)
+        self.assertTrue(self.click(level.bloom))
+        self.tick(5 * FPS)
+        self.on(TERRACE[3])
+        self.walk(4940)
         self.assertTrue(self.click(level.relics['blue']))
+        self.assertEqual(player.relic, 'blue')
+        # Back over the lily pads and the ice to the altar.
         self.walk(1700, jump_when_blocked=True)
         self.assertTrue(self.click(level.altar))
         self.assertTrue(level.altar.complete)
@@ -251,6 +283,19 @@ class TempleTests(unittest.TestCase):
         self.click(mixer)
         self.click(mixer)
         self.assertEqual(player.color, 'blue')
+
+    def test_falling_into_the_chasm_returns_to_firm_ground_without_a_reset(self):
+        level, player = self.level, self.player
+        level.pool.has_blue = False  # Some progress that must survive the fall.
+        player.x, player.y = 3300, FAR_LEDGE[1] + player.FOOT_OFFSET
+        self.tick(5)
+        self.walk(CHASM[0] + 120)
+        self.tick(90)
+        self.assertTrue(player.respawn_pending)
+        level.soft_respawn(player)
+        self.assertLess(player.x, CHASM[0])
+        self.assertAlmostEqual(player.bottom, FAR_LEDGE[1], delta=2)
+        self.assertFalse(level.pool.has_blue)
 
     def test_footsteps_sound_like_stone_except_on_vine_leaves_and_in_water(self):
         level, player = self.level, self.player

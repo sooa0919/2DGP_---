@@ -10,6 +10,10 @@
   gets its color back.
 * SealDoor: a door sealed with a mixed color. Given that mix, it slides up
   into the ceiling and stays open (the seal keeps the color).
+* LilyBridge: blue and green: lily pads spread across a chasm, one after
+  another. Its mix can be taken back (the pads fold away).
+* BloomLift: green and yellow: a giant bud opens into a flower that rises
+  to a terrace, carrying whoever stands on it. Its mix can be taken back.
 
 Each decides for itself what it takes and gives (can_exchange, exchange)
 and why it refuses (refusal), for ColorSystem.
@@ -246,3 +250,106 @@ class SealDoor(Box):
     @property
     def colors(self):
         return parts(self.required_color)
+
+
+class MixDevice(Box):
+    """Wants one mixed color; holds it while active and gives it back when asked."""
+
+    def __init__(self, left, bottom, right, top, required_color, name):
+        super().__init__(left, bottom, right, top, name)
+        self.required_color = required_color
+        self.reset()
+
+    def reset(self):
+        self.active = False
+        self.animation_time = 0.0
+
+    @property
+    def stored_color(self):
+        return self.required_color if self.active else None
+
+    def can_exchange(self, player):
+        if self.active:
+            return player.color is None
+        return player.color == self.required_color and getattr(player, 'relic', None) is None
+
+    def refusal(self, player):
+        if self.active:
+            return ('full', player.color)
+        if getattr(player, 'relic', None) is not None:
+            return ('relic', player.color)
+        return ('needs', self.required_color)
+
+    def exchange(self, player):
+        if self.active:
+            self.active = False
+            player.color = self.required_color
+            return 'reclaim', self.required_color
+        color = player.color
+        self.active = True
+        player.color = None
+        return 'give', color
+
+    @property
+    def colors(self):
+        return parts(self.required_color)
+
+
+class LilyBridge(MixDevice):
+    PAD = 80  # Width of one lily pad.
+    GROW_TIME = 1.4  # For all the pads to spread across.
+    THICKNESS = 10
+
+    def __init__(self, left, bottom, right, top, span, deck, required_color='blue+green', name='물빛 연꽃'):
+        self.span, self.deck = span, deck  # The chasm crossed (left, right) and the pads' top.
+        super().__init__(left, bottom, right, top, required_color, name)
+
+    def reset(self):
+        super().reset()
+        self.growth = 0.0
+
+    def update(self, dt):
+        self.animation_time += dt
+        step = max(dt, 0) / self.GROW_TIME
+        self.growth = min(1.0, self.growth + step) if self.active else max(0.0, self.growth - step)
+
+    @property
+    def count(self):
+        return round((self.span[1] - self.span[0]) / self.PAD)
+
+    def pad_growth(self, k):
+        """0..1: how far pad `k` (from the near side) has opened."""
+        n = self.count
+        return max(0.0, min(1.0, self.growth * (n + 1) - k))
+
+    def platforms(self):
+        result = []
+        for k in range(self.count):
+            if self.pad_growth(k) >= .6:
+                left = self.span[0] + k * self.PAD
+                result.append(Platform(left, self.deck - self.THICKNESS, left + self.PAD, self.deck, one_way=True))
+        return result
+
+
+class BloomLift(MixDevice):
+    """Its flower rides an Elevator (stage_devices) switched by this device."""
+
+    def __init__(self, left, bottom, right, top, low, high, required_color='green+yellow', name='햇살 꽃'):
+        super().__init__(left, bottom, right, top, required_color, name)
+        from .stage_devices import Elevator
+        self.lift = Elevator(self)
+        self.lift.left, self.lift.right = left, right
+        self.lift.low, self.lift.high = low, high
+        self.lift.SPEED = 150.0
+        self.lift.reset()
+
+    def reset(self):
+        super().reset()
+        if hasattr(self, 'lift'):
+            self.lift.reset()
+
+    @property
+    def open(self):
+        """How far the flower has opened (with its rise)."""
+        lift = self.lift
+        return max(0.0, min(1.0, (lift.top - lift.low) / 60)) if self.active or lift.top > lift.low else 0.0
