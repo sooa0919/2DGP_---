@@ -45,20 +45,28 @@ class LoadingTests(unittest.TestCase):
         self.loading.update(0)
         self.assertEqual(self.loading.phase, 'in')
 
-    def test_new_webp_sheet_plays_all_twelve_frames_and_loops(self):
-        from PIL import Image
-        from code.settings import IMAGE_ROOT
+    def test_orbs_turn_evenly_around_a_fixed_centre_and_loop_seamlessly(self):
+        import math
+        from code.settings import SCREEN_HEIGHT, SCREEN_WIDTH
         self.loading.phase = 'loading'
-        with Image.open(IMAGE_ROOT / 'ui/loading.webp') as source, \
-             Image.open(IMAGE_ROOT / 'ui/loading_frames.png') as prepared:
-            self.assertEqual(len(self.loading.frames['durations']), 12)
-            self.assertEqual(self.loading.frames['width'], source.width // 12)
-            self.assertEqual(prepared.size, (source.width, source.width // 12))
-        for frame, duration in enumerate(self.loading.frames['durations']):
-            self.loading.draw()
-            args = self.loading.sheet.clip_draw.call_args.args
-            self.assertEqual(args[:4], (frame * 181, 0, 181, 181))
-            self.assertEqual(args[-2:], (160, 160))
-            self.loading.update(duration)
+        cx, cy = SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2
+        start = self.loading.orb_positions()
+        steps = 48
+        previous = start
+        for _ in range(steps):
+            self.loading.update(self.loading.CYCLE / steps)
+            now = self.loading.orb_positions()
+            for (color, x, y), (_, px, py) in zip(now, previous):
+                # Same distance from the same centre, every frame.
+                self.assertAlmostEqual(math.hypot(x - cx, y - cy), self.loading.ORBIT)
+                # Even steps: each orb moves the same amount each time.
+                self.assertAlmostEqual(math.hypot(x - px, y - py),
+                                       2 * self.loading.ORBIT * math.sin(math.pi / steps), places=4)
+            previous = now
+        # After one loop the orbs are exactly where they started.
+        for (_, x, y), (_, sx, sy) in zip(self.loading.orb_positions(), start):
+            self.assertAlmostEqual(x, sx, places=4)
+            self.assertAlmostEqual(y, sy, places=4)
         self.loading.draw()
-        self.assertEqual(self.loading.sheet.clip_draw.call_args.args[0], 0)
+        for color, orb in self.loading.orbs.items():
+            self.assertEqual(orb.draw.call_args.args[2:], (self.loading.ORB_SIZE, self.loading.ORB_SIZE))
