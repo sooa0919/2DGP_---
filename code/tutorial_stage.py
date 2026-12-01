@@ -182,7 +182,7 @@ class TutorialStage(Level):
         ('스페이스로 뛰어 계단 오르기',
          lambda self, p: self.jumped and p.grounded and p.bottom >= TERRAIN[2].top - 2),
         ('S를 눌러 잎 발판 아래로 내려가기', lambda self, p: p.drop_serial > 0),
-        ('다이아몬드에서 파랑 추출하기', lambda self, p: not self.color_sources[0].has_blue),
+        ('색상 원천에서 파랑 추출하기', lambda self, p: not self.color_sources[0].has_blue),
         ('얼음벽에 파랑 부여하기', lambda self, p: self.ice_wall.has_blue),
         ('연못에서 파랑을 추출해 얼리기', lambda self, p: not self.pool.has_blue),
         # A lit lamp means yellow was held, even if switched and given within a frame.
