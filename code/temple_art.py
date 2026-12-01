@@ -249,6 +249,20 @@ class TempleArt(StageArt):
                 x, yy = cx - camera_x, y - camera_y
                 ring.rotate_draw(self.time * .5, x, yy, 54, 54)
 
+    def draw_player_marks(self, player, camera_x, camera_y):
+        """Carrying a relic's color: a small golden ring turns over the head and
+        sparks of that color rise around the character."""
+        relic = getattr(player, 'relic', None)
+        if relic is None or relic not in self.motes:
+            return
+        x, top = player.x - camera_x, player.top - camera_y
+        bob = 2 * math.sin(self.time * 3)
+        self.relic_ring.opacify(.95)
+        self.relic_ring.rotate_draw(self.time * .9, x, top + 22 + bob, 30, 30)
+        self.relic_ring.opacify(1.0)
+        self.sized(self.orbs[relic], x + camera_x, top + 22 + bob + camera_y, 14, 14, camera_x, camera_y)
+        self.draw_sparks(relic, x, player.bottom - camera_y - 10, 9, 30, 3)
+
     def draw_finale(self, camera_x, camera_y):
         """The world's color returning: rings of light rolling out from the altar,
         and motes of the three colors rising everywhere."""

@@ -116,6 +116,9 @@ class ForestBlockout:
             # bright, with the grass right at its feet still in front.
             player.draw(camera_x, camera_y)
             self.grass.draw(camera_x, camera_y, colored=self.colored, near=(player.x, player.bottom))
+        marks = getattr(self.stage, 'draw_player_marks', None)
+        if player is not None and marks is not None:
+            marks(player, camera_x, camera_y)
         self.dust.draw(camera_x, camera_y, colored=self.colored)
         self.kick.draw(camera_x, camera_y, colored=self.colored)
         if not self.indoors:
