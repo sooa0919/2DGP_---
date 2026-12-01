@@ -1,9 +1,10 @@
 """Art for the tutorial stage, in stage one's inked, cel-shaded style.
 
 Writes image/background/tutorial/:
-* terrain_<i>.png / terrain_<i>_gray.png: grassy earth for code/tutorial_stage.py's
-  TERRAIN and HANGING, in 1024px wide chunks.
-* ice_wall.png, wall_flow_<f>.png: the water wall, frozen and flowing.
+* terrain_<i>.png / terrain_<i>_gray.png: grassy earth along code/tutorial_stage.py's
+  rounded outline (and its hanging earth), in 1024px wide chunks.
+* props_<i>.png / props_<i>_gray.png: stage one's trees, grass, rocks and
+  stumps, cut from its object layer and set on this ground.
 * pool_ice.png, pool_water_<f>.png: the pool, frozen and liquid.
 * light_on.png, light_off.png: a light platform, lit and waiting.
 * sprout_green_<f>.png: stage one's blue sprout, with a green orb.
@@ -17,6 +18,7 @@ import json
 import math
 import random
 import sys
+from collections import deque
 from pathlib import Path
 
 import numpy as np
@@ -59,160 +61,222 @@ def paint(image, color, mask, alpha=255):
     image.alpha_composite(layer)
 
 
-def wobble(rng, n, amp, scale):
-    """Smooth random offsets: a few summed sines."""
-    waves = [(rng.uniform(.5, 1.5) / scale, rng.uniform(0, 6.3), rng.uniform(.4, 1)) for _ in range(3)]
-    return [amp * sum(a * math.sin(f * i + p) for f, p, a in waves) / 1.6 for i in range(n)]
+def save_chunks(canvas, name):
+    for i in range(math.ceil(T.WIDTH / CHUNK)):
+        part = canvas.crop((i * CHUNK, 0, min(T.WIDTH, (i + 1) * CHUNK), T.HEIGHT))
+        part.save(OUT / f'{name}_{i}.png')
+        gray(part).save(OUT / f'{name}_{i}_gray.png')
 
 
-def earth_block(rect, rng, grass=True, hanging=False):
-    """One block as an RGBA image and its world (left, top) corner."""
-    margin = 24
-    left, bottom, right, top = rect.left, rect.bottom, rect.right, rect.top
-    if bottom <= 0:
-        bottom = -margin  # Runs off the bottom of the world.
-    if hanging:
-        top = T.HEIGHT + margin
-    w, h = (right - left + margin * 2), (top - bottom + margin * 2)
-    W, H = w * SS, h * SS
+# --- Terrain ---------------------------------------------------------------
 
-    def px(x, y):  # World to local supersampled pixels.
-        return (x - left + margin) * SS, (top + margin - y) * SS
+def polygon_mask(points):
+    m = Image.new('L', (T.WIDTH * SS, T.HEIGHT * SS), 0)
+    ImageDraw.Draw(m).polygon([(x * SS, (T.HEIGHT - y) * SS) for x, y in points], fill=255)
+    return m
 
-    # The silhouette: slightly uneven sides and top.
-    side_l = wobble(rng, h + 1, 2.2, 30)
-    side_r = wobble(rng, h + 1, 2.2, 30)
-    top_edge = wobble(rng, w + 1, 1.2, 40)
-    poly = []
-    for i in range(0, right - left + 1, 4):
-        poly.append(px(left + i, top + (0 if hanging else top_edge[i])))
-    for j in range(0, top - bottom + 1, 4):
-        poly.append(px(right + side_r[j], top - j))
-    if hanging:
-        # A ragged lower edge with drooping clumps.
-        for i in range(right - left, -1, -4):
-            droop = 6 * max(0, math.sin(i * .09 + rng.uniform(0, .2))) ** 3
-            poly.append(px(left + i, bottom - droop + wobble(rng, 1, 1, 1)[0]))
-    else:
-        poly += [px(right, bottom), px(left, bottom)]
-    for j in range(top - bottom, -1, -4):
-        poly.append(px(left + side_l[j], top - j))
-    body = Image.new('L', (W, H), 0)
-    ImageDraw.Draw(body).polygon(poly, fill=255)
 
-    # Earth: lighter under the grass, darker with depth, with a soft grain.
-    rows = np.arange(H)[:, None] / SS
-    if hanging:
-        # Lit from below where it is seen; darker up into the canopy.
-        depth = .2 + .35 * np.clip(1 - rows / h, 0, 1)
-    else:
-        depth = .65 * np.clip((rows - margin) / 420.0, 0, 1)
-    rgb = np.array(EARTH_TOP, float) * (1 - depth[..., None]) + np.array(EARTH_DEEP, float) * depth[..., None]
-    rgb = np.broadcast_to(rgb, (H, W, 3)).copy()
-    # Rounded form: lighter on the left, a darker band along the right side.
-    cols = np.arange(W)[None, :] / SS
-    across = np.clip((cols - margin) / max(1, right - left), 0, 1)
-    rgb *= (1.04 - .1 * across - .12 * np.clip(1 - (right - left + margin - cols) / 14, 0, 1))[..., None]
+def depth_from_air(inside):
+    """Per pixel, how far down (in rows) the nearest air above it is."""
+    depth = np.zeros(inside.shape, np.float32)
+    run = np.zeros(inside.shape[1], np.float32)
+    for y in range(inside.shape[0]):
+        run = np.where(inside[y], run + 1, 0)
+        depth[y] = run
+    return depth
+
+
+def earth(mask, depth, rng, slant):
+    """Earth inside `mask`: lighter where it meets the air, darker deep in,
+    with a soft grain, hatching in clusters and a few bedded stones."""
+    H, W = depth.shape
+    shade = np.clip(depth / (420.0 * SS), 0, 1)[..., None] * .62
+    rgb = np.array(EARTH_TOP, float) * (1 - shade) + np.array(EARTH_DEEP, float) * shade
     grain = Image.effect_noise((W // 3 + 1, H // 3 + 1), 30).resize((W, H), Image.BILINEAR)
-    rgb += (np.asarray(grain, float)[..., None] - 128) * .09
-    earth = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), 'RGB').convert('RGBA')
+    rgb = rgb + (np.asarray(grain, float)[..., None] - 128) * .09
     image = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-    paint(image, (0, 0, 0), body, 0)
-    image.paste(earth, (0, 0), body)
+    image.paste(Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), 'RGB'), (0, 0), mask)
     draw = ImageDraw.Draw(image)
-    # Hatching in small clusters, like stage one's cliffs.
-    seen_top = min(top, T.HEIGHT)
-    seen_bottom = max(bottom, 0)
-    for _ in range(max(2, (right - left) * (seen_top - seen_bottom) // 7000)):
-        cx = rng.uniform(left + 10, right - 10)
-        cy = rng.uniform(seen_bottom + 12, seen_top - (30 if grass else 10))
+    ys, xs = np.nonzero(np.asarray(mask)[::8, ::8] > 0)
+    count = len(xs) // 55
+    for _ in range(count):
+        i = rng.randrange(len(xs))
+        cx, cy = xs[i] * 8, ys[i] * 8
+        if depth[cy, cx] < 26 * SS:
+            continue
         for k in range(rng.randint(3, 6)):
-            x0, y0 = px(cx + k * 5, cy - k * 1.5)
+            x0, y0 = cx + k * 5 * SS, cy + k * 1.5 * SS
             length = rng.uniform(8, 16) * SS
-            draw.line([(x0, y0), (x0 + length * .8, y0 - length * .35)], fill=HATCH + (120,), width=SS)
-    # A few stones bedded in the larger faces.
-    for _ in range((right - left) * (seen_top - seen_bottom) // 40000):
-        sx, sy = px(rng.uniform(left + 20, right - 20), rng.uniform(seen_bottom + 20, seen_top - 40))
+            draw.line([(x0, y0), (x0 + length * .8, y0 - length * .35 * slant)], fill=HATCH + (115,), width=SS)
+    for _ in range(count // 20):  # Only a scattering of stones.
+        i = rng.randrange(len(xs))
+        sx, sy = xs[i] * 8, ys[i] * 8
+        if not 34 * SS < depth[sy, sx] < 380 * SS:
+            continue
         rw, rh = rng.uniform(7, 14) * SS, rng.uniform(5, 9) * SS
         draw.ellipse([sx - rw, sy - rh, sx + rw, sy + rh], fill=(146, 130, 108, 255), outline=INK + (200,), width=SS)
-        draw.arc([sx - rw * .7, sy - rh * .8, sx + rw * .5, sy + rh * .2], 190, 300, fill=(184, 170, 146, 255), width=SS)
+        draw.arc([sx - rw * .7, sy - rh * .8, sx + rw * .5, sy + rh * .2], 190, 300,
+                 fill=(184, 170, 146, 255), width=SS)
     clip = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-    clip.paste(image, (0, 0), body)
-    image = clip
-
-    shape = body.copy()
-    if grass:
-        cap = Image.new('L', (W, H), 0)
-        under = wobble(rng, w + 1, 3, 18)
-        pts = [px(left - 4, top + 3)]
-        for i in range(-4, right - left + 5, 3):
-            pts.append(px(left + i, top + top_edge[max(0, min(i, len(top_edge) - 1))] + 1))
-        pts.append(px(right + 4, top + 3))
-        for i in range(right - left + 4, -5, -3):
-            ii = max(0, min(i, len(under) - 1))
-            drip = 0
-            if i < 10 or i > right - left - 10:
-                drip = 6 + 4 * math.sin(i)  # Grass spills over the edges.
-            pts.append(px(left + i, top - 15 - under[ii] - drip))
-        ImageDraw.Draw(cap).polygon(pts, fill=255)
-        paint(image, GRASS, cap)
-        lit = ImageChops.subtract(cap, ImageChops.offset(cap, 0, 4 * SS))
-        paint(image, GRASS_LIGHT, lit, 230)
-        shade = ImageChops.subtract(cap, ImageChops.offset(cap, 0, -3 * SS))
-        paint(image, GRASS_SHADE, shade, 220)
-        # Blades poking up from the top edge.
-        blades = Image.new('L', (W, H), 0)
-        bd = ImageDraw.Draw(blades)
-        x = left + rng.uniform(6, 30)
-        while x < right - 8:
-            h_blade = rng.uniform(6, 12)
-            lean = rng.choice((-1, 1)) * rng.uniform(3, 6)
-            base_y = top + top_edge[int(x - left)]
-            # A curved blade: wide at the root, bending to a fine tip.
-            bd.polygon([px(x - 2.2, base_y), px(x + lean * .3, base_y + h_blade * .6),
-                        px(x + lean, base_y + h_blade), px(x + lean * .2, base_y + h_blade * .45),
-                        px(x + 1.8, base_y)], fill=255)
-            x += rng.uniform(40, 130)
-        paint(image, GRASS, blades)
-        paint(image, INK, outline(blades, SS) , 255)
-        paint(image, INK, ImageChops.subtract(cap.filter(ImageFilter.MaxFilter(3)), cap), 160)
-        shape = ImageChops.lighter(ImageChops.lighter(body, cap), blades)
-        # Small light speckles on the grass.
-        for _ in range((right - left) // 120):
-            sx, sy = px(rng.uniform(left + 10, right - 10), top - rng.uniform(4, 9))
-            draw = ImageDraw.Draw(image)
-            draw.arc([sx - 6 * SS, sy - 2 * SS, sx + 6 * SS, sy + 2 * SS], 200, 340, fill=GRASS_SHADE + (200,), width=SS)
-    if hanging:
-        draw = ImageDraw.Draw(image)
-        for _ in range((right - left) // 25):
-            x = rng.uniform(left + 6, right - 6)
-            length = rng.uniform(14, 40)
-            x0, y0 = px(x, bottom + 2)
-            x1, y1 = px(x + rng.uniform(-6, 6), bottom - length)
-            draw.line([(x0, y0), ((x0 + x1) / 2 + 4 * SS, (y0 + y1) / 2), (x1, y1)],
-                      fill=(96, 82, 64, 255), width=round(2.5 * SS), joint='curve')
-            draw.line([(x0, y0), ((x0 + x1) / 2 + 4 * SS, (y0 + y1) / 2), (x1, y1)],
-                      fill=INK + (200,), width=1)
-    paint(image, INK, outline(shape, round(1.3 * SS)))
-    image = image.resize((w, h), Image.LANCZOS)
-    return image, (left - margin, top + margin)
+    clip.paste(image, (0, 0), mask)
+    return clip
 
 
 def terrain():
     rng = random.Random(7)
-    canvas = Image.new('RGBA', (T.WIDTH, T.HEIGHT), (0, 0, 0, 0))
-    # Back to front: tall pieces first so lower steps overlap their feet.
-    pieces = sorted(T.TERRAIN, key=lambda p: -p.top) + list(T.HANGING)
-    for rect in pieces:
-        hanging = rect in T.HANGING
-        image, (x, y) = earth_block(rect, rng, grass=not hanging, hanging=hanging)
-        canvas.alpha_composite(image, (round(x), round(T.HEIGHT - y)))
-    canvas = saturate(canvas)
-    for i in range(math.ceil(T.WIDTH / CHUNK)):
-        part = canvas.crop((i * CHUNK, 0, min(T.WIDTH, (i + 1) * CHUNK), T.HEIGHT))
-        part.save(OUT / f'terrain_{i}.png')
-        gray(part).save(OUT / f'terrain_{i}_gray.png')
+    ground_pts, hanging_pts = T.terrain_polygons()
+    ground, hanging = polygon_mask(ground_pts), polygon_mask(hanging_pts)
+    inside = np.asarray(ground) > 0
+    depth = depth_from_air(inside)
+    canvas = earth(ground, depth, rng, 1)
 
+    # Grass: a band under every surface open to the sky, with a wavy lower
+    # edge, lit on top and shaded beneath. Steep faces stay bare earth.
+    H, W = inside.shape
+    surface = np.argmax(inside, axis=0)  # First solid row from the top, per column.
+    cols = np.arange(W)
+    thickness = (13 + 3 * np.sin(cols / (17.0 * SS)) + 2 * np.sin(cols / (5.3 * SS) + 1)) * SS
+    rise = np.maximum(np.abs(surface - np.roll(surface, 6 * SS)), np.abs(surface - np.roll(surface, -6 * SS)))
+    gentle = rise < 10 * SS
+    # Soften where the grass gives way to a cliff.
+    gentle = np.convolve(gentle.astype(float), np.ones(5 * SS) / (5 * SS), mode='same') > .5
+    cap = inside & (depth < thickness[None, :]) & gentle[None, :]
+    cap_img = Image.fromarray((cap * 255).astype(np.uint8), 'L').filter(ImageFilter.MedianFilter(5))
+    paint(canvas, GRASS, cap_img)
+    paint(canvas, GRASS_LIGHT, ImageChops.subtract(cap_img, ImageChops.offset(cap_img, 0, 4 * SS)), 230)
+    paint(canvas, GRASS_SHADE, ImageChops.subtract(cap_img, ImageChops.offset(cap_img, 0, -3 * SS)), 220)
+    paint(canvas, INK, ImageChops.subtract(cap_img.filter(ImageFilter.MaxFilter(3)), cap_img), 150)
+    blades = Image.new('L', (W, H), 0)
+    bd = ImageDraw.Draw(blades)
+    x = rng.uniform(20, 60) * SS
+    while x < W - 20 * SS:
+        xi = int(x)
+        top = surface[xi]
+        if gentle[xi] and 0 < top < H - 4:
+            h_blade = rng.uniform(6, 12) * SS
+            lean = rng.choice((-1, 1)) * rng.uniform(3, 6) * SS
+            bd.polygon([(x - 2.2 * SS, top + SS), (x + lean * .3, top - h_blade * .6), (x + lean, top - h_blade),
+                        (x + lean * .2, top - h_blade * .45), (x + 1.8 * SS, top + SS)], fill=255)
+        x += rng.uniform(40, 130) * SS
+    paint(canvas, GRASS, blades)
+    paint(canvas, INK, outline(blades, SS))
+    paint(canvas, INK, outline(ImageChops.lighter(ground, blades), round(1.3 * SS)))
+
+    # The hanging earth: lit from below where it is seen, roots at its tip.
+    h_inside = np.asarray(hanging) > 0
+    from_below = depth_from_air(h_inside[::-1])[::-1]
+    hang = earth(hanging, from_below * .6 + 50 * SS, rng, -1)
+    draw = ImageDraw.Draw(hang)
+    for _ in range(14):
+        x = rng.uniform(775, 885) * SS
+        rows = np.nonzero(h_inside[:, int(x)])[0]
+        if not len(rows):
+            continue
+        y0 = rows.max()
+        length = rng.uniform(12, 34) * SS
+        x1 = x + rng.uniform(-6, 6) * SS
+        pts = [(x, y0 - SS), ((x + x1) / 2 + 4 * SS, y0 + length / 2), (x1, y0 + length)]
+        draw.line(pts, fill=(96, 82, 64, 255), width=round(2.5 * SS), joint='curve')
+        draw.line(pts, fill=INK + (200,), width=1)
+    paint(hang, INK, outline(hanging, round(1.3 * SS)))
+    canvas.alpha_composite(hang)
+    save_chunks(saturate(canvas.resize((T.WIDTH, T.HEIGHT), Image.LANCZOS)), 'terrain')
+
+
+def ground_tops(rows):
+    """World height of the ground's top, per 2px column."""
+    return {left: top for left, bottom, right, top in rows if bottom <= 0}
+
+
+def grass_tufts(rows):
+    rng = random.Random(11)
+    avoid = [(T.POOL[0] - 10, T.POOL[2] + 10), (T.VINE[0] - 10, T.VINE[2] + 10), (T.GATE[0], T.GATE[2])]
+    tops = ground_tops(rows)
+    tufts = []
+    x = rng.uniform(4, 20)
+    while x < T.WIDTH - 4:
+        col = int(x // 2 * 2)
+        here, left, right = tops.get(col), tops.get(col - 8), tops.get(col + 8)
+        gentle = None not in (here, left, right) and abs(left - right) < 8
+        if gentle and not any(a <= x <= b for a, b in avoid):
+            tufts.append({'x': round(x), 'y': here + 4, 'variant': rng.randrange(3),
+                          'scale': round(rng.uniform(.85, 1.1), 2), 'flip': rng.random() < .5})
+        x += rng.uniform(14, 48)
+    (OUT / 'grass_tufts.json').write_text(json.dumps(tufts), encoding='utf-8')
+
+
+# --- Stage one's objects -----------------------------------------------------
+
+# Boxes in stage one's 4096x1008 object layer (image rows from the top).
+PROP_BOXES = {
+    'grass_a': (40, 824, 196, 980), 'tree_small': (100, 664, 376, 940), 'grass_b': (716, 424, 872, 580),
+    'rock_a': (824, 524, 908, 572), 'tree_big': (1564, 576, 1956, 944), 'rock_b': (1728, 896, 1812, 944),
+    'stump_a': (2064, 908, 2164, 940), 'tree_small_b': (2172, 660, 2448, 936),
+    'stump_b': (2684, 908, 2788, 940), 'grass_c': (3056, 796, 3216, 948),
+    'tree_big_b': (3428, 572, 3808, 936), 'rock_c': (3560, 888, 3644, 936), 'grass_d': (3816, 796, 3976, 948),
+}
+# Where they stand here (object, centre x). They keep clear of anything clicked.
+PLACES = (
+    ('grass_a', 34), ('tree_small', 236), ('rock_a', 262), ('stump_a', 690), ('grass_b', 990), ('tree_big', 1140),
+    ('rock_b', 1300), ('stump_b', 1790), ('tree_small_b', 1930), ('grass_d', 2300),
+    ('rock_c', 2560), ('grass_c', 2650), ('grass_a', 2930), ('tree_big_b', 3170),
+    ('rock_a', 3600), ('grass_b', 3690), ('grass_d', 3975),
+)
+SINK = 7  # Roots sit a little into the grass.
+
+
+def label_pieces(alpha, f=4):
+    """Connected pieces of the object layer, as a label image at full size."""
+    small = alpha.reshape(alpha.shape[0] // f, f, alpha.shape[1] // f, f).any(axis=(1, 3))
+    labels = np.zeros(small.shape, np.int32)
+    n = 0
+    for y, x in zip(*np.nonzero(small)):
+        if labels[y, x]:
+            continue
+        n += 1
+        labels[y, x] = n
+        queue = deque([(y, x)])
+        while queue:
+            cy, cx = queue.popleft()
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    ny, nx = cy + dy, cx + dx
+                    if (0 <= ny < small.shape[0] and 0 <= nx < small.shape[1]
+                            and small[ny, nx] and not labels[ny, nx]):
+                        labels[ny, nx] = n
+                        queue.append((ny, nx))
+    return np.kron(labels, np.ones((f, f), np.int32))
+
+
+def props(rows):
+    layers = {}
+    for kind, name in (('color', 'objects_color'), ('gray', 'objects')):
+        full = Image.new('RGBA', (4096, 1008))
+        for i in range(4):
+            full.alpha_composite(Image.open(STAGE1 / f'{name}_{i}.png').convert('RGBA'), (i * 1024, 0))
+        layers[kind] = full
+    labels = label_pieces(np.asarray(layers['color'])[..., 3] > 8)
+    pieces = {}
+    for prop, (l, t, r, b) in PROP_BOXES.items():
+        inside = labels[t:b, l:r]
+        ids, counts = np.unique(inside[inside > 0], return_counts=True)
+        keep = inside == ids[np.argmax(counts)]  # Only this object, not a neighbour in its box.
+        for kind, full in layers.items():
+            piece = np.asarray(full.crop((l, t, r, b))).copy()
+            piece[..., 3] = np.where(keep, piece[..., 3], 0)
+            pieces[prop, kind] = Image.fromarray(piece, 'RGBA')
+    tops = ground_tops(rows)
+    for kind, suffix in (('color', ''), ('gray', '_gray')):
+        canvas = Image.new('RGBA', (T.WIDTH, T.HEIGHT), (0, 0, 0, 0))
+        for prop, x in PLACES:
+            image = pieces[prop, kind]
+            ground = tops[int(x // 2 * 2)]
+            canvas.alpha_composite(image, (round(x - image.width / 2), round(T.HEIGHT - ground - image.height + SINK)))
+        for i in range(math.ceil(T.WIDTH / CHUNK)):
+            canvas.crop((i * CHUNK, 0, min(T.WIDTH, (i + 1) * CHUNK), T.HEIGHT)).save(OUT / f'props_{i}{suffix}.png')
+
+
+# --- Devices -----------------------------------------------------------------
 
 def ice(size, seed):
     """Frozen water: pale ice with a few cracks and an inked rim."""
@@ -225,9 +289,8 @@ def ice(size, seed):
     y = np.linspace(0, 1, H)[:, None]
     x = np.linspace(0, 1, W)[None, :]
     shade = 205 - 25 * y - 12 * np.abs(x - .35)
-    rgb = np.dstack([shade - 8, shade, shade + 10])
-    body = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), 'RGB').convert('RGBA')
-    image.paste(body, (0, 0), m)
+    body = Image.fromarray(np.clip(np.dstack([shade - 8, shade, shade + 10]), 0, 255).astype(np.uint8), 'RGB')
+    image.paste(body.convert('RGBA'), (0, 0), m)
     draw = ImageDraw.Draw(image)
     for _ in range(max(2, w * h // 2500)):
         x0, y0 = rng.uniform(0, W), rng.uniform(0, H)
@@ -237,44 +300,26 @@ def ice(size, seed):
             y0 += rng.uniform(-14, 14) * SS
             pts.append((x0, y0))
         draw.line(pts, fill=(150, 160, 170, 220), width=SS)
-    # A bright rim along the top and left.
     paint(image, (240, 246, 250), ImageChops.subtract(m, ImageChops.offset(m, 2 * SS, 2 * SS)), 200)
     paint(image, INK, outline(m, round(1.2 * SS)))
     return image.resize(size, Image.LANCZOS)
 
 
-def liquid(size, frame, falling):
-    """Flowing (falling) or rippling water, translucent with light streaks."""
+def water(size, frame):
+    """Rippling pool water, translucent, its surface lit."""
     w, h = size
     W, H = w * SS, h * SS
     t = frame / FRAMES
     y = np.arange(H)[:, None] / SS
     x = np.arange(W)[None, :] / SS
-    if falling:
-        streak = .5 + .5 * np.sin(x * .55 + 1.3) * np.sin((y / 26 + t) * 2 * math.pi + x * .2)
-        light = .35 + .4 * streak
-        alpha = 165 + 40 * streak
-    else:
-        wave = 2.5 * np.sin(x * .07 + t * 2 * math.pi) + 1.5 * np.sin(x * .13 - t * 2 * math.pi)
-        surface = (y < 5 + wave)
-        light = .3 + .25 * np.exp(-y / 14) + .45 * surface
-        alpha = 150 + 60 * surface + 25 * np.exp(-y / 10)
-    blue = np.array([60, 160, 240], float)
-    white = np.array([215, 240, 255], float)
-    rgb = blue * (1 - light[..., None]) + white * light[..., None]
-    rgb = np.broadcast_to(rgb, (H, W, 3))
+    wave = 2.5 * np.sin(x * .07 + t * 2 * math.pi) + 1.5 * np.sin(x * .13 - t * 2 * math.pi)
+    surface = y < 5 + wave
+    light = .3 + .25 * np.exp(-y / 14) + .45 * surface
+    alpha = 150 + 60 * surface + 25 * np.exp(-y / 10)
+    blue, white = np.array([60, 160, 240], float), np.array([215, 240, 255], float)
+    rgb = np.broadcast_to(blue * (1 - light[..., None]) + white * light[..., None], (H, W, 3))
     a = np.broadcast_to(alpha, (H, W))
     image = Image.fromarray(np.dstack([np.clip(rgb, 0, 255), np.clip(a, 0, 255)]).astype(np.uint8), 'RGBA')
-    if falling:
-        # Foam where it lands.
-        foam = Image.new('L', (W, H), 0)
-        d = ImageDraw.Draw(foam)
-        rng = random.Random(frame)
-        for _ in range(9):
-            cx = rng.uniform(0, W)
-            r = rng.uniform(5, 11) * SS
-            d.ellipse([cx - r, H - r * 1.4, cx + r, H + r * .6], fill=255)
-        paint(image, (240, 250, 255), foam.filter(ImageFilter.GaussianBlur(SS)), 230)
     return image.resize(size, Image.LANCZOS)
 
 
@@ -284,8 +329,7 @@ def light_slab(lit):
     W, H = (w + pad * 2) * SS, (h + pad * 2) * SS
     image = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     m = Image.new('L', (W, H), 0)
-    box = [pad * SS, pad * SS, (pad + w) * SS, (pad + h) * SS]
-    ImageDraw.Draw(m).rounded_rectangle(box, radius=6 * SS, fill=255)
+    ImageDraw.Draw(m).rounded_rectangle([pad * SS, pad * SS, (pad + w) * SS, (pad + h) * SS], radius=6 * SS, fill=255)
     if lit:
         paint(image, (255, 220, 110), m.filter(ImageFilter.MaxFilter(9 * SS + 1)).filter(ImageFilter.GaussianBlur(6 * SS)), 200)
         paint(image, (255, 214, 92), m)
@@ -311,9 +355,8 @@ def green_sprouts():
         a = np.asarray(src).astype(float) / 255
         r, g, b = a[..., 0], a[..., 1], a[..., 2]
         out = a.copy()
-        blueish = (b > r + .08) & (b > g - .02)
         flat = out.reshape(-1, 4)
-        for idx in np.flatnonzero(blueish.ravel()):
+        for idx in np.flatnonzero(((b > r + .08) & (b > g - .02)).ravel()):
             h, s, v = colorsys.rgb_to_hsv(*flat[idx, :3])
             flat[idx, :3] = colorsys.hsv_to_rgb((h - .25) % 1, min(1, s * 1.05), v)
         Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8), 'RGBA').save(OUT / f'sprout_green_{i}.png')
@@ -329,9 +372,9 @@ def gate():
     d = ImageDraw.Draw(image)
     stone = (178, 170, 154)
     pillar = 30
-    inner_top = h - 72  # Where the arch starts curving (from the bottom).
+    inner_top = h - 72
 
-    def P(x, y):  # Local (from bottom-left) to pixels.
+    def P(x, y):
         return x * SS, (h - y) * SS
 
     def block(pts, shade=0):
@@ -342,8 +385,7 @@ def gate():
     for side in (0, w - pillar):
         y = 0
         while y < inner_top:
-            bh = rng.uniform(18, 26)
-            top = min(inner_top, y + bh)
+            top = min(inner_top, y + rng.uniform(18, 26))
             block([(side, top), (side + pillar, top), (side + pillar, y), (side, y)], rng.randint(-12, 8))
             y = top
     cx, cy = w / 2, inner_top
@@ -356,18 +398,15 @@ def gate():
                (cx + math.cos(a1) * r_in, cy + math.sin(a1) * r_in),
                (cx + math.cos(a0) * r_in, cy + math.sin(a0) * r_in)]
         block(pts, rng.randint(-10, 10) + (12 if k == n // 2 else 0))
-    # Keystone gem.
     gx, gy = cx, cy + (r_out + r_in) / 2 + 2
     d.polygon([P(gx, gy + 9), P(gx + 7, gy), P(gx, gy - 9), P(gx - 7, gy)], fill=(255, 214, 92, 255),
               outline=INK + (255,))
-    # Ivy down the left pillar.
     for k in range(9):
         lx, ly = 4 + rng.uniform(-3, 10), inner_top + 20 - k * 13
         d.ellipse([*P(lx - 6, ly + 4), *P(lx + 6, ly - 4)], fill=GRASS + (255,), outline=INK + (255,))
     image = image.resize((w, h), Image.LANCZOS)
     image.save(OUT / 'gate.png')
     gray(image).save(OUT / 'gate_gray.png')
-    # The light filling the opening.
     glow = Image.new('L', (W, H), 0)
     gd = ImageDraw.Draw(glow)
     gd.rectangle([*P(pillar, inner_top), *P(w - pillar, 0)], fill=255)
@@ -385,40 +424,21 @@ def vine_stem():
     gray(image).save(OUT / 'vine_stem_gray.png')
 
 
-def grass_tufts():
-    rng = random.Random(11)
-    avoid = [(T.ICE_WALL[0] - 20, T.ICE_WALL[2] + 20), (T.POOL[0] - 10, T.POOL[2] + 10),
-             (T.VINE[0] - 10, T.VINE[2] + 10), (T.GATE[0], T.GATE[2])]
-    tufts = []
-    for rect in T.TERRAIN:
-        x = rect.left + rng.uniform(4, 20)
-        while x < rect.right - 4:
-            covered = any(o is not rect and o.left <= x < o.right and o.top > rect.top for o in T.TERRAIN)
-            if not covered and not any(a <= x <= b for a, b in avoid):
-                tufts.append({'x': round(x), 'y': rect.top + 4, 'variant': rng.randrange(3),
-                              'scale': round(rng.uniform(.85, 1.1), 2), 'flip': rng.random() < .5})
-            x += rng.uniform(14, 48)
-    (OUT / 'grass_tufts.json').write_text(json.dumps(tufts), encoding='utf-8')
-
-
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
+    rows = T.terrain_rows()
     terrain()
-    left, bottom, right, top = T.ICE_WALL
-    ice((right - left, top - bottom), 1).save(OUT / 'ice_wall.png')
+    props(rows)
+    grass_tufts(rows)
     left, bottom, right, top = T.POOL
     ice((right - left, top - bottom), 2).save(OUT / 'pool_ice.png')
     for f in range(FRAMES):
-        l, b, r, t = T.ICE_WALL
-        liquid((r - l, t - b), f, True).save(OUT / f'wall_flow_{f}.png')
-        l, b, r, t = T.POOL
-        liquid((r - l, t - b), f, False).save(OUT / f'pool_water_{f}.png')
+        water((right - left, top - bottom), f).save(OUT / f'pool_water_{f}.png')
     light_slab(True).save(OUT / 'light_on.png')
     light_slab(False).save(OUT / 'light_off.png')
     green_sprouts()
     gate()
     vine_stem()
-    grass_tufts()
 
 
 if __name__ == '__main__':

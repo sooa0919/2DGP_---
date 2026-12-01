@@ -28,6 +28,9 @@ class TutorialArt(StageArt):
         count = math.ceil(T.WIDTH / self.CHUNK_WIDTH)
         self.chunks = [pico2d.load_image(str(folder / f'terrain_{i}_gray.png')) for i in range(count)]
         self.color_chunks = [pico2d.load_image(str(folder / f'terrain_{i}.png')) for i in range(count)]
+        # Stage one's trees, grass, rocks and stumps, set on this ground.
+        self.props = [pico2d.load_image(str(folder / f'props_{i}_gray.png')) for i in range(count)]
+        self.color_props = [pico2d.load_image(str(folder / f'props_{i}.png')) for i in range(count)]
 
         def pair(path, name):
             return {False: load_smooth_image(str(path / f'{name}_gray.png')),
@@ -37,9 +40,7 @@ class TutorialArt(StageArt):
         self.lamp = pair(stage1, 'lamp_upper')
         self.gate = pair(folder, 'gate')
         self.gate_glow = load_smooth_image(str(folder / 'gate_glow.png'))
-        self.ice_wall = load_smooth_image(str(folder / 'ice_wall.png'))
         self.pool_ice = load_smooth_image(str(folder / 'pool_ice.png'))
-        self.wall_flow = [load_smooth_image(str(folder / f'wall_flow_{f}.png')) for f in range(6)]
         self.pool_water = [load_smooth_image(str(folder / f'pool_water_{f}.png')) for f in range(6)]
         self.light_on = load_smooth_image(str(folder / 'light_on.png'))
         self.light_off = load_smooth_image(str(folder / 'light_off.png'))
@@ -71,7 +72,7 @@ class TutorialArt(StageArt):
         self.draw_terrain(camera_x, camera_y)
 
     def draw_objects(self, camera_x, camera_y=0):
-        pass  # The painted forest behind is enough here.
+        self.draw_chunks(self.color_props if self.colored else self.props, camera_x, camera_y)
 
     def draw_terrain(self, camera_x, camera_y=0):
         self.draw_chunks(self.color_chunks if self.colored else self.chunks, camera_x, camera_y)
@@ -113,9 +114,7 @@ class TutorialArt(StageArt):
     def draw_water(self, camera_x, camera_y):
         level = self.level
         frame = int(level.water_time / self.WATER_FRAME_TIME) % 6
-        wall, pool = level.ice_wall, level.pool
-        box = (wall.left, wall.bottom, wall.right, wall.top)
-        self.place(self.wall_flow[frame] if wall.has_blue else self.ice_wall, box, camera_x, camera_y)
+        pool = level.pool
         box = (pool.left, pool.bottom, pool.right, pool.top)
         self.place(self.pool_water[frame] if pool.has_blue else self.pool_ice, box, camera_x, camera_y)
 
@@ -130,9 +129,7 @@ class TutorialArt(StageArt):
             color = getattr(source, 'required_color', 'blue')
             if self.stored_color(source) is not None:
                 hints.append((color, source.x, source.bottom, source.y, 0, 80))
-        wall, pool = level.ice_wall, level.pool
-        if not wall.has_blue:
-            hints.append(('blue', (wall.left + wall.right) / 2, wall.bottom, wall.bottom + 60, 20, 100))
+        pool = level.pool
         if pool.has_blue:
             hints.append(('blue', (pool.left + pool.right) / 2, pool.top - 20, pool.top, pool.right - pool.left - 60, 110))
         lamp = level.lamp

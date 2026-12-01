@@ -78,15 +78,9 @@ class TutorialStageTests(unittest.TestCase):
         self.tap(pico2d.SDLK_s)
         self.tick(60)
         self.at(GROUND)
-        # 2. Blue: the frozen wall blocks until it gets blue; the pool freezes when its blue is taken.
-        self.walk(1050)
-        self.assertTrue(self.click(1000, 106))
-        self.walk(1300)
-        self.assertLess(self.player.x, level.ice_wall.left)
-        self.assertTrue(self.click(1180, 120))
-        self.walk(1380)
-        self.assertGreater(self.player.x, level.ice_wall.right)
-        self.assertTrue(self.click(1500, 50))
+        # 2. Blue: the pool freezes into a bridge when its blue is taken.
+        self.walk(1330)
+        self.assertTrue(self.click(1460, 50))
         self.assertFalse(level.pool.has_blue)
         self.walk(1760, jump_when_blocked=True)
         self.at(180)
@@ -121,12 +115,12 @@ class TutorialStageTests(unittest.TestCase):
         self.assertIs(level.next_level, IllustratedLevel)
 
     def test_falling_into_the_pool_or_the_light_pit_never_strands_the_player(self):
-        # Into the liquid pool, then back out to the left.
+        # Into the liquid pool, then walk back up its sloping bank.
         self.player.x, self.player.y = 1550, 200
         self.player.grounded = False
         self.tick(60)
         self.at(24)
-        self.walk(1300, jump_when_blocked=True)
+        self.walk(1300)
         self.at(GROUND)
         # Into the dark light pit, then up its step and back onto the ledge.
         self.player.x, self.player.y = 2600, 200
@@ -148,13 +142,11 @@ class TutorialStageTests(unittest.TestCase):
 
     def test_reset_brings_back_the_liquid_pool_and_full_sources(self):
         self.level.pool.has_blue = False
-        self.level.ice_wall.has_blue = True
-        self.level.color_sources[1].active = False
+        self.level.sprout.active = False
         self.level.lamp.active = True
         self.level.reset()
         self.assertTrue(self.level.pool.has_blue)
-        self.assertFalse(self.level.ice_wall.has_blue)
-        self.assertTrue(self.level.color_sources[1].active)
+        self.assertTrue(self.level.sprout.active)
         self.assertFalse(self.level.lamp.active)
 
     def test_number_key_hint_appears_for_the_color_asked_for_and_goes_once_switched(self):
@@ -186,14 +178,30 @@ class TutorialStageTests(unittest.TestCase):
         self.walk(520, jump_when_blocked=True)
         self.assertEqual(level.objective(), 'S를 눌러 잎 발판 아래로 내려가기')
         # A later goal's action done early does not skip ahead.
-        level.color_sources[0].has_blue = False
+        level.pool.has_blue = False
         self.tick()
         self.assertEqual(level.goal_index, 2)
         self.walk(700)
         self.tap(pico2d.SDLK_s)
         self.tick(30)
-        # The diamond was already emptied, so that goal ticks off right after.
-        self.assertEqual(level.objective(), '얼음벽에 파랑 부여하기')
+        # The pool was already frozen, so that goal ticks off right after.
+        self.assertEqual(level.objective(), '숫자키 3으로 보유 색을 노랑으로 전환하기')
+
+    def test_the_old_ice_wall_and_blue_source_are_gone(self):
+        self.assertEqual([w is self.level.pool for w in self.level.water], [True])
+        self.assertEqual([s.color for s in self.level.color_sources], ['green'])
+        self.assertNotIn('얼음벽에 파랑 부여하기', self.level.goals)
+
+    def test_ground_is_one_soft_outline_walked_like_stage_one(self):
+        # Spans with sloped tops, not boxes: the pool's bank is a slope you can walk.
+        self.assertTrue(all(hasattr(p, 'surface_y') for p in self.level.platforms))
+        bank = [p.surface_y(x) for x in range(1362, 1418, 4)
+                for p in self.level._terrain_columns.get(x // 2 * 2, []) if p.top < 100]
+        self.assertEqual(bank, sorted(bank, reverse=True))
+        self.assertGreater(len(set(round(y) for y in bank)), 5)
+        # The hanging earth is high enough to walk under.
+        under = [p for p in self.level.platforms if 780 <= p.left <= 880 and p.bottom > GROUND]
+        self.assertGreater(min(p.bottom for p in under), GROUND + Player.DRAW_SIZE)
 
     def test_route_ticks_every_goal_in_order(self):
         seen = []
