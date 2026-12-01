@@ -68,7 +68,7 @@ class LiftVine:
     through the sprout, its stem, or the mat it carries, so it can be used
     from on top of the mat. It has no climbing leaves. When its green is
     taken back it withers slowly and lowers the platform back to rest, so a
-    fall never strands the climb.
+    fall never strands the climb; it waits while someone still stands on it.
     """
     left: float
     bottom: float  # Ground under the stem.
@@ -134,11 +134,13 @@ class LiftVine:
         self.animation_time = 0.0
         self.growth = 0.0
 
-    def update(self, dt):
+    def update(self, dt, ridden=False):
+        """`ridden`: someone stands on the mat, so a withering vine holds it up
+        until they step off (they can still jump on from a full-height mat)."""
         dt = max(0.0, dt)
         if self.active:
             self.growth = min(1.0, self.growth + dt / self.GROW_TIME)
-        else:
+        elif not ridden:
             self.growth = max(0.0, self.growth - dt / self.WITHER_TIME)
         if self.platform is not None:
             pushed = max(0.0, min(self.lift, self.reach - self.support))

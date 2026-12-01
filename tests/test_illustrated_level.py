@@ -439,17 +439,19 @@ class IllustratedStageTests(unittest.TestCase):
         x = (vine.left + vine.right) / 2
         self.assertTrue(self.colors.interact_at(x, self.player.bottom - 10, self.level, self.player))
         self.assertFalse(vine.active)
+        # It waits while the rider still stands on it, so the next jump is the same.
+        self.tick(2.0)
+        self.assertEqual(leaf.offset, leaf.rest + vine.lift)
+        self.assertTrue(self.player.grounded)
+        self.assertAlmostEqual(self.player.bottom, top, delta=1)
+        # Once they are gone (fallen to the ground), it sinks, slower than it rose.
+        self.player.x, self.player.y = vine.right + 60, vine.bottom + self.player.FOOT_OFFSET
         self.tick(vine.GROW_TIME)
-        # Slower than it rose: still on its way down, carrying the rider.
         self.assertGreater(leaf.offset, leaf.rest)
         self.assertLess(leaf.offset, leaf.rest + vine.lift)
-        self.assertTrue(self.player.grounded)
-        self.assertLess(self.player.bottom, top)
         self.tick(vine.WITHER_TIME - vine.GROW_TIME + .2)
         self.assertEqual(vine.growth, 0)
         self.assertEqual(leaf.offset, leaf.rest)
-        self.assertTrue(self.player.grounded)
-        self.assertAlmostEqual(self.player.bottom, top - vine.lift, delta=3)
         self.level.reset()
         self.assertEqual(leaf.offset, 0)
 

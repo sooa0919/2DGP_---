@@ -188,9 +188,15 @@ class IllustratedLevel(Level):
         self.door_effect.update(effect_dt, self.door, self.door_motion.opening_started)
         self.complete |= self.at_end(player)
 
+    def _riding(self, leaf, player):
+        if leaf is None or player is None or getattr(player, 'level', None) is not self or not player.grounded:
+            return False
+        return any(p.left <= player.x < p.right and p not in player.ignored_platforms
+                   and abs(player.bottom - p.surface_y(player.x)) <= 2 for p in leaf.platforms())
+
     def _lift_leaves(self, dt, player):
         for vine in self.lift_vines:
-            vine.update(dt)
+            vine.update(dt, self._riding(vine.platform, player))
         if [leaf.offset for leaf in self.leaves] == self._leaf_offsets:
             return
         for leaf, before in zip(self.leaves, self._leaf_offsets):
