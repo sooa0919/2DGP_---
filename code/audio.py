@@ -37,6 +37,7 @@ class MusicManager:
         self.current = None
         self.volume = 80
         self.effects_volume = 80
+        self.master_volume = 100  # Scales the BGM and every effect.
         self.click_sound = None
         self.click_loaded = False
         self.footsteps = None
@@ -45,10 +46,28 @@ class MusicManager:
         self.jump_loaded = False
         self.color_sounds = {}
 
+    @property
+    def effects_level(self):
+        return self.effects_volume * self.master_volume / 100
+
+    @property
+    def music_level(self):
+        return self.volume * self.master_volume / 100
+
+    def set_master_volume(self, value):
+        value = max(0, min(100, value))
+        if self.master_volume == value:
+            return
+        self.master_volume = value
+        self.set_effects_volume(self.effects_volume)
+        track = self.tracks.get(self.current)
+        if track is not None:
+            track.set_volume(round(self.music_level * self.GAINS[self.current] * 128 / 100))
+
     def set_effects_volume(self, value):
         self.effects_volume = max(0, min(100, value))
         if self.click_sound is not None:
-            self.click_sound.set_volume(round(self.effects_volume * 128 / 100))
+            self.click_sound.set_volume(round(self.effects_level * 128 / 100))
 
     def play_click(self, volume=None):
         if volume is not None:
@@ -60,7 +79,7 @@ class MusicManager:
             except OSError:
                 return
         if self.click_sound is not None:
-            self.click_sound.set_volume(round(self.effects_volume * 128 / 100))
+            self.click_sound.set_volume(round(self.effects_level * 128 / 100))
             self.click_sound.play()
 
     def play_footstep(self):
@@ -77,7 +96,7 @@ class MusicManager:
         choices = [i for i in range(len(self.footsteps)) if i != self.last_footstep] or [0]
         self.last_footstep = random.choice(choices)
         sound = self.footsteps[self.last_footstep]
-        sound.set_volume(round(self.effects_volume * self.FOOTSTEP_GAIN * 128 / 100))
+        sound.set_volume(round(self.effects_level * self.FOOTSTEP_GAIN * 128 / 100))
         sound.play()
 
     def play_jump(self):
@@ -89,7 +108,7 @@ class MusicManager:
             except OSError:
                 return
         if self.jump_sound is not None:
-            self.jump_sound.set_volume(round(self.effects_volume * self.JUMP_GAIN * 128 / 100))
+            self.jump_sound.set_volume(round(self.effects_level * self.JUMP_GAIN * 128 / 100))
             self.jump_sound.play()
 
     def play_vine(self, growing, lift=False):
@@ -101,7 +120,7 @@ class MusicManager:
                 self.color_sounds[key] = None
         sound = self.color_sounds[key]
         if sound is not None:
-            sound.set_volume(round(self.effects_volume * self.VINE_GAIN * (1 if growing else .7) * 128 / 100))
+            sound.set_volume(round(self.effects_level * self.VINE_GAIN * (1 if growing else .7) * 128 / 100))
             sound.play()
 
     def play_color(self, kind):
@@ -115,7 +134,7 @@ class MusicManager:
                 self.color_sounds[name] = None
         sound = self.color_sounds[name]
         if sound is not None:
-            sound.set_volume(round(self.effects_volume * self.COLOR_GAIN * 128 / 100))
+            sound.set_volume(round(self.effects_level * self.COLOR_GAIN * 128 / 100))
             sound.play()
 
     def play(self, scene):
@@ -132,7 +151,7 @@ class MusicManager:
         self.current = scene
         track = self.tracks[scene]
         if track is not None:
-            track.set_volume(round(self.volume * self.GAINS[scene] * 128 / 100))
+            track.set_volume(round(self.music_level * self.GAINS[scene] * 128 / 100))
             track.repeat_play()
 
     def set_volume(self, value):
@@ -142,7 +161,7 @@ class MusicManager:
         self.volume = value
         track = self.tracks.get(self.current)
         if track is not None:
-            track.set_volume(round(value * self.GAINS[self.current] * 128 / 100))
+            track.set_volume(round(self.music_level * self.GAINS[self.current] * 128 / 100))
 
     def close(self):
         if (self.click_sound is not None or self.footsteps or self.jump_sound is not None

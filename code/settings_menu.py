@@ -15,7 +15,9 @@ class SettingsMenu:
                      'title': (100, 219, 302, 281),
                      'quit': (100, 139, 302, 201)}
     SLIDER_LEFT, SLIDER_RIGHT = 714, 950
-    SLIDER_Y = {'bgm': 370, 'sfx': 270}
+    # Master scales both; it sits above them.
+    SLIDER_Y = {'master': 425, 'bgm': 335, 'sfx': 245}
+    DEFAULT_VOLUMES = {'master': 100, 'bgm': 80, 'sfx': 80}
     INK = (255, 255, 255)
     FONT_SIZE = 18
 
@@ -31,7 +33,7 @@ class SettingsMenu:
         self.panel_open = False
         self.mouse = None
         self.in_game = False
-        self.volumes = {'bgm': 80, 'sfx': 80}
+        self.volumes = dict(self.DEFAULT_VOLUMES)
         self.dragging = None
 
     def open(self, in_game=False):
@@ -90,7 +92,7 @@ class SettingsMenu:
             self.panel_open = False
             return None if self.in_game else 'close'
         if self.panel_open and self.contains(self.RESET_BOUNDS):
-            self.volumes.update(bgm=80, sfx=80)
+            self.volumes.update(self.DEFAULT_VOLUMES)
             self.click_sound()
         for action, bounds in self.action_bounds.items():
             if self.contains(bounds):
@@ -171,8 +173,8 @@ class SettingsMenu:
         for index, bounds in enumerate(self.TAB_BOUNDS):
             self.button(bounds, self.TABS[index], selected=index == self.tab)
         if self.tab == 0:
-            self.text(714, 408, 'BGM')
-            self.text(714, 308, '효과음')
+            for channel, label in (('master', '마스터 볼륨'), ('bgm', 'BGM'), ('sfx', '효과음')):
+                self.text(714, self.SLIDER_Y[channel] + 38, label)
             for channel in self.SLIDER_Y:
                 self.slider(channel)
         else:

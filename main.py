@@ -89,6 +89,7 @@ def main():
                     continue
                 elif settings_open:
                     action = settings_ui.handle_event(event)
+                    music.set_master_volume(settings_ui.volumes.get('master', 100))
                     music.set_volume(settings_ui.volumes['bgm'])
                     music.set_effects_volume(settings_ui.volumes['sfx'])
                     if action == 'quit':
