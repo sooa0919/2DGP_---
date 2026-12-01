@@ -119,6 +119,7 @@ class IllustratedLevel(SpanTerrain, Level):
         self.elevator.reset()
         self.door_motion.reset()
         self.door_effect.reset()
+        self.moving = set()
         self.progress = 99  # No invisible checkpoints from the former map.
         self.complete = False
 
@@ -137,8 +138,13 @@ class IllustratedLevel(SpanTerrain, Level):
         for water in self.water:
             if water.has_blue:
                 water.animation_time = (water.animation_time + dt) % WATERFALL_PERIOD
+        before = self.elevator.top, self.door_motion.offset
         self.elevator.update(dt, player, self.collision_platforms_near(player.left, player.right))
         self.door_motion.update(dt, self.door, self.door_switch.active, player)
+        # Which machines are moving this frame, for their sounds.
+        self.moving = {name for name, was, now in (('elevator', before[0], self.elevator.top),
+                                                   ('door', before[1], self.door_motion.offset))
+                       if abs(now - was) > 1e-6}
         effect_dt = dt
         if self.door_motion.opening_started and not self.door_effect.was_open:
             effect_dt = min(dt, self.door_motion.sequence_age - self.door_motion.PAN_DURATION)

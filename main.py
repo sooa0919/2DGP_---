@@ -101,6 +101,7 @@ def main():
                             respawn.reset()
                             title = TitleScreen(on_click=music.play_click)
                             music.play('title')
+                            music.stop_machines()
                             level = background = player = camera = colors = tutorial = hud = gear = next_level = None
                         previous = perf_counter()
                         dt = 0.0
@@ -199,14 +200,21 @@ def main():
                 pico2d.update_canvas()
                 pico2d.delay(0.001)
                 continue
+            machines_running = False
             if not settings_open and loading is None and (not tutorial or not tutorial.paused):
                 if not respawn.active:
                     player.update(dt)
                     if not player.respawn_pending:
                         if hasattr(level, 'update'):
                             level.update(dt, player)
+                            machines_running = True
                         background.update(dt, player)
                 respawn.update(dt, level, player, camera, colors, tutorial)
+            # Door and elevator sounds while they move; hushed while the game is paused.
+            if machines_running:
+                music.update_machines(getattr(level, 'moving', ()))
+            else:
+                music.stop_machines()
             if tutorial and loading is None and not settings_open and not respawn.active:
                 tutorial.update(dt, level, player, colors)
             following = getattr(level, 'next_level', None)

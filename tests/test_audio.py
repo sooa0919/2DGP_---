@@ -74,3 +74,34 @@ class MusicTests(unittest.TestCase):
             music.set_volume(0)
             music.close()
         self.assertEqual(load.call_count, 2)
+
+
+class MachineSoundTests(unittest.TestCase):
+    def test_loop_runs_while_moving_then_fades_and_thuds_once(self):
+        sounds = {}
+
+        def load(path):
+            return sounds.setdefault(path, Mock(wav=path))
+
+        with patch('pico2d.load_wav', side_effect=load),              patch('pico2d.Mix_PlayChannel', return_value=4) as play,              patch('pico2d.Mix_FadeOutChannel') as fade,              patch('pico2d.Mix_HaltChannel'):
+            music = MusicManager()
+            loop = str(music.MACHINE_SOUNDS[('door', 'loop')])
+            stop = str(music.MACHINE_SOUNDS[('door', 'stop')])
+            music.update_machines({'door'})
+            music.update_machines({'door'})
+            play.assert_called_once_with(-1, loop, -1)  # Looping, started once.
+            music.update_machines(set())
+            fade.assert_called_once_with(4, music.MACHINE_FADE_MS)
+            sounds[stop].play.assert_called_once()
+            music.update_machines(set())
+            sounds[stop].play.assert_called_once()
+
+    def test_pause_silences_loops_without_a_stop_sound(self):
+        sounds = {}
+        with patch('pico2d.load_wav', side_effect=lambda p: sounds.setdefault(p, Mock(wav=p))),              patch('pico2d.Mix_PlayChannel', return_value=2),              patch('pico2d.Mix_HaltChannel') as halt:
+            music = MusicManager()
+            music.update_machines({'elevator'})
+            music.stop_machines()
+            halt.assert_called_once_with(2)
+            self.assertNotIn(str(music.MACHINE_SOUNDS[('elevator', 'stop')]), sounds)  # Never played.
+            self.assertEqual(music.machine_channels, {})

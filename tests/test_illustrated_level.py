@@ -243,6 +243,19 @@ class IllustratedStageTests(unittest.TestCase):
         self.assertEqual(lift.top, lift.low + 195)
         self.assertEqual(self.player.y, y)
 
+    def test_moving_machines_are_reported_for_their_sounds(self):
+        self.level.update(.1, self.player)
+        self.assertEqual(self.level.moving, set())
+        self.level.elevator_switch.active = True
+        self.level.upper_lamp.active = True
+        self.level.update(.1, self.player)
+        self.assertEqual(self.level.moving, {'elevator'})  # The door waits for the camera pan.
+        self.level.update(.6, self.player)
+        self.assertEqual(self.level.moving, {'elevator', 'door'})
+        self.level.update(10, self.player)
+        self.level.update(.1, self.player)
+        self.assertEqual(self.level.moving, set())
+
     def test_small_ground_contours_can_be_walked_without_invisible_walls(self):
         self.player.keys.add(pico2d.SDLK_d)
         self.tick(.7)
