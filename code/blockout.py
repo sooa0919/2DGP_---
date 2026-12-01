@@ -9,7 +9,7 @@ from .tutorial_art import TutorialArt
 from .door_effect import DoorEffectRenderer
 from .forest_lighting import ForestLighting
 from .gameplay_leaves import GameplayLeaves
-from .ground_effects import GrassField, LandingDust
+from .ground_effects import GrassField, LandingDust, WaterRipples
 from .color_effects import ColorEffects
 
 
@@ -32,6 +32,7 @@ class ForestBlockout:
         self.leaves = GameplayLeaves()
         self.grass = GrassField(getattr(level, 'grass_path', None))
         self.dust = LandingDust()
+        self.ripples = WaterRipples()
         self.color_effects = ColorEffects()
         self.time = 0.0
         self.scroll_rates = (0, .12, .24, .4, .6)
@@ -40,6 +41,7 @@ class ForestBlockout:
         self.time += dt
         self.grass.update(dt, player)
         self.dust.update(dt)
+        self.ripples.update(dt, player, self.level)
         self.color_effects.update(dt)
 
     def handle_event(self, event, enabled=True):
@@ -79,6 +81,7 @@ class ForestBlockout:
         # own alpha silhouette avoids making the rest of the water see-through.
         if player is not None and player.in_water:
             player.draw(camera_x, camera_y, opacity=.65)
+        self.ripples.draw(camera_x, camera_y)
         if getattr(self.level, 'door_effect', None) is not None:
             self.door_effect.draw(self.level.door_effect, camera_x, camera_y)
         self.lighting.draw(self.level, camera_x, camera_y, self.time,

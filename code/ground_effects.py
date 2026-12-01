@@ -125,3 +125,76 @@ class LandingDust:
             image.composite_draw(0, 'h' if puff['flip'] else '', puff['x'] - camera_x,
                                  puff['y'] + size * .3 - camera_y, size * 1.3, size)
         image.opacify(1.0)
+
+
+def water_surface(pool, x, bottom, top):
+    """Height of the surface of `pool` at x around a body from bottom to top,
+    or None (no liquid surface there, e.g. inside a falling column)."""
+    polygon = getattr(pool, 'polygon', None)
+    if polygon is None:
+        crossings = [pool.top] if pool.left <= x < pool.right else []
+    else:
+        crossings = [y1 + (y2 - y1) * (x - x1) / (x2 - x1)
+                     for (x1, y1), (x2, y2) in zip(polygon, polygon[1:] + polygon[:1])
+                     if min(x1, x2) <= x < max(x1, x2)]
+    near = [y for y in crossings if bottom - 6 <= y <= top + 6]
+    return max(near) if near else None
+
+
+class WaterRipples:
+    """Rings spreading on the surface around the character while it wades:
+    a big one on entering, one per stride while moving, small ones at rest."""
+    LIFETIME = .9
+    MOVE_GAP = .2
+    REST_GAP = .9
+
+    def __init__(self):
+        self.image = load_smooth_image(str(IMAGE_ROOT / 'ui/illustrated/ripple_neutral.png'))
+        self.rings = []
+        self.was_in = False
+        self.wait = 0.0
+        self.last_x = None
+
+    def reset(self):
+        self.rings = []
+        self.was_in = False
+        self.last_x = None
+
+    def spawn(self, x, y, size):
+        self.rings.append({'x': x, 'y': y, 'age': 0.0, 'size': size})
+
+    def update(self, dt, player=None, level=None):
+        dt = max(dt, 0)
+        for ring in self.rings:
+            ring['age'] += dt
+        self.rings = [r for r in self.rings if r['age'] < self.LIFETIME]
+        surface = None
+        if player is not None and level is not None and getattr(player, 'in_water', False):
+            for pool in getattr(level, 'water', ()):
+                if pool.has_blue:
+                    surface = water_surface(pool, player.x, player.bottom, player.top)
+                    if surface is not None:
+                        break
+        if surface is None:
+            self.was_in, self.last_x = False, None
+            return
+        moving = self.last_x is not None and abs(player.x - self.last_x) > .5
+        self.last_x = player.x
+        self.wait -= dt
+        if not self.was_in:
+            self.spawn(player.x, surface, 1.4)  # Stepping in.
+            self.wait = self.MOVE_GAP
+        elif self.wait <= 0:
+            self.spawn(player.x, surface, 1.0 if moving else .6)
+            self.wait = self.MOVE_GAP if moving else self.REST_GAP
+        self.was_in = True
+
+    def draw(self, camera_x, camera_y=0):
+        image = self.image
+        for ring in self.rings:
+            t = ring['age'] / self.LIFETIME
+            width = ring['size'] * (26 + 100 * (1 - (1 - t) ** 2))
+            image.opacify(.75 * (1 - t) ** 1.4)
+            # A flat ellipse: a ring seen from the side, lying on the water.
+            image.draw(ring['x'] - camera_x, ring['y'] - camera_y, width, width * .22)
+        image.opacify(1.0)

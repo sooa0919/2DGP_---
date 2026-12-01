@@ -89,5 +89,56 @@ class LandingDustTests(unittest.TestCase):
         self.assertEqual(self.dust.puffs, [])
 
 
+
+class WaterRippleTests(unittest.TestCase):
+    def setUp(self):
+        from code.tutorial_stage import TutorialStage, POOL_LEVEL
+        from code.player import Player
+        from code.ground_effects import WaterRipples
+        self.level, self.surface = TutorialStage(), POOL_LEVEL
+        with patch('pico2d.load_image', side_effect=lambda *_: Mock(w=64, h=64)):
+            self.player = Player(self.level)
+            self.ripples = WaterRipples()
+        self.player.enter_level(self.level)
+
+    def wade(self, x):
+        self.player.x, self.player.y = x, 24 + self.player.FOOT_OFFSET
+
+    def test_rings_spread_on_the_surface_where_the_character_wades(self):
+        self.wade(1500)
+        self.assertTrue(self.player.in_water)
+        self.ripples.update(1 / 60, self.player, self.level)
+        self.assertEqual(len(self.ripples.rings), 1)  # Stepping in.
+        ring = self.ripples.rings[0]
+        self.assertEqual((ring['x'], ring['y']), (1500, self.surface))
+        for i in range(30):  # Moving: one ring per stride, following along.
+            self.player.x += 3
+            self.ripples.update(1 / 60, self.player, self.level)
+        xs = [r['x'] for r in self.ripples.rings]
+        self.assertGreaterEqual(len(xs), 3)
+        self.assertEqual(xs, sorted(xs))
+
+    def test_no_rings_out_of_the_water_or_on_still_gray_water(self):
+        self.wade(900)
+        self.ripples.update(1 / 60, self.player, self.level)
+        self.assertEqual(self.ripples.rings, [])
+        self.level.pool.has_blue = False
+        self.wade(1500)
+        self.ripples.update(1 / 60, self.player, self.level)
+        self.assertEqual(self.ripples.rings, [])
+
+    def test_rings_grow_fade_and_go(self):
+        self.wade(1500)
+        self.ripples.update(1 / 60, self.player, self.level)
+        self.ripples.draw(0, 0)
+        first = self.ripples.image.draw.call_args.args[2]
+        self.wade(900)
+        self.ripples.update(.5, self.player, self.level)
+        self.ripples.draw(0, 0)
+        self.assertGreater(self.ripples.image.draw.call_args.args[2], first)
+        self.ripples.update(1, self.player, self.level)
+        self.assertEqual(self.ripples.rings, [])
+
+
 if __name__ == '__main__':
     unittest.main()
