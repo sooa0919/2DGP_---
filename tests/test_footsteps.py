@@ -80,5 +80,57 @@ class FootstepTests(unittest.TestCase):
         sounds[played[0]].set_volume.assert_called_with(round(50 * MusicManager.FOOTSTEP_GAIN * 128 / 100))
 
 
+
+class FootingTests(unittest.TestCase):
+    """Steps sound only on grass, and low in water."""
+
+    def stand(self, level, x, bottom):
+        with patch('pico2d.load_image', return_value=Mock(w=2560, h=256)):
+            player = Player(level)
+        player.enter_level(level)
+        player.x, player.y = x, bottom + player.FOOT_OFFSET
+        return player
+
+    def test_tutorial_footing_is_grass_on_the_ground_water_in_the_pool_none_on_the_leaf(self):
+        from code.tutorial_stage import TutorialStage, GROUND
+        level = TutorialStage()
+        self.assertEqual(level.footing(self.stand(level, 200, GROUND)), 'grass')
+        self.assertEqual(level.footing(self.stand(level, 1500, 24)), 'water')
+        leaf = next(p for p in level.leaf_spans if p.left <= 660 < p.right)
+        self.assertIsNone(level.footing(self.stand(level, 660, leaf.surface_y(660))))
+
+    def test_stage_one_branch_is_not_grass(self):
+        level = IllustratedLevel()
+        span = next(p for p in level.platforms if p.left == 2756 and 560 < p.center_top < 600)
+        self.assertEqual(level.footing(self.stand(level, 2757, span.surface_y(2757))), 'hard')
+        ground = next(p for p in level.platforms if p.left == 1002 and 200 < p.center_top < 260)
+        self.assertEqual(level.footing(self.stand(level, 1003, ground.surface_y(1003))), 'grass')
+
+    def test_steps_in_water_are_reported_too(self):
+        from code.tutorial_stage import TutorialStage
+        level = TutorialStage()
+        player = self.stand(level, 1450, 24)
+        steps = []
+        player.on_footstep = lambda: steps.append(level.footing(player))
+        player.keys.add(pico2d.SDLK_d)
+        for _ in range(90):
+            player.update(1 / 60)
+        self.assertTrue(steps)
+        self.assertTrue(all(s == 'water' for s in steps))
+
+    def test_music_plays_grass_or_water_takes_and_stays_silent_elsewhere(self):
+        sounds = [Mock() for _ in range(7)]
+        with patch('pico2d.load_wav', side_effect=sounds) as load:
+            music = MusicManager()
+            music.play_footstep('hard')
+            music.play_footstep(None)
+            load.assert_not_called()
+            music.play_footstep('water')
+            self.assertTrue(all('water' in str(call.args[0]) for call in load.call_args_list))
+            self.assertTrue(any(s.play.called for s in sounds[:3]))
+            music.play_footstep('grass')
+            self.assertTrue(all('steps' in str(call.args[0]) for call in load.call_args_list))
+
+
 if __name__ == '__main__':
     unittest.main()

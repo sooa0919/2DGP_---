@@ -156,8 +156,10 @@ def main():
                     collision_debug.visible = False
                     background = Background(level)
                     player = Player(level)
-                    player.on_footstep = music.play_footstep
-                    player.on_jump = music.play_jump
+                    # Steps sound only on grass, and low through water.
+                    footing = getattr(level, 'footing', lambda who: 'grass')
+                    player.on_footstep = lambda: music.play_footstep(footing(player))
+                    player.on_jump = lambda: music.play_jump(footing(player))
                     player.on_land = background.dust.spawn
                     level.on_vine = music.play_vine
                     player.enter_level(level)

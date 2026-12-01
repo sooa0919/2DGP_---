@@ -7,10 +7,12 @@ from .settings import ROOT
 class MusicManager:
     GAINS = {'title': 1.0, 'tutorial': 0.25}
     CLICK_PATH = ROOT / 'sound/sound/ui_sound/UI_Click_Soft_Wood_V02.wav'
-    # Soft, rustling grass steps; several takes avoid a mechanical repeat.
-    FOOTSTEP_PATHS = [ROOT / f'sound/sound/ui_sound/400 Sounds Pack/Footsteps/digital/'
-                      f'digital_footstep_grass_{i}.wav' for i in range(1, 5)]
-    FOOTSTEP_GAIN = .45
+    # Soft grass steps and low steps through water (tools/make_step_sounds.py);
+    # several takes avoid a mechanical repeat. Other footing is silent.
+    FOOTSTEP_PATHS = [ROOT / f'sound/sound/steps/grass_{i}.wav' for i in range(1, 5)]
+    WATER_STEP_PATHS = [ROOT / f'sound/sound/steps/water_{i}.wav' for i in range(1, 4)]
+    FOOTSTEP_GAIN = .55
+    WATER_STEP_GAIN = .6
     # A soft rush of air as the cape lifts, over a push-off from the grass.
     JUMP_PATH = ROOT / 'sound/sound/ui_sound/400 Sounds Pack/Other/whoosh_1.wav'
     JUMP_GAIN = .3
@@ -41,6 +43,7 @@ class MusicManager:
         self.click_sound = None
         self.click_loaded = False
         self.footsteps = None
+        self.water_steps = None
         self.last_footstep = -1
         self.jump_sound = None
         self.jump_loaded = False
@@ -82,25 +85,38 @@ class MusicManager:
             self.click_sound.set_volume(round(self.effects_level * 128 / 100))
             self.click_sound.play()
 
-    def play_footstep(self):
-        if self.footsteps is None:
-            self.footsteps = []
-            for path in self.FOOTSTEP_PATHS:
-                try:
-                    self.footsteps.append(pico2d.load_wav(str(path)))
-                except OSError:
-                    pass
-        if not self.footsteps:
+    def _load_takes(self, paths):
+        takes = []
+        for path in paths:
+            try:
+                takes.append(pico2d.load_wav(str(path)))
+            except OSError:
+                pass
+        return takes
+
+    def play_footstep(self, footing='grass'):
+        """A step on `footing`: 'grass' or 'water' make a sound, nothing else does."""
+        if footing == 'water':
+            if self.water_steps is None:
+                self.water_steps = self._load_takes(self.WATER_STEP_PATHS)
+            takes, gain = self.water_steps, self.WATER_STEP_GAIN
+        elif footing == 'grass':
+            if self.footsteps is None:
+                self.footsteps = self._load_takes(self.FOOTSTEP_PATHS)
+            takes, gain = self.footsteps, self.FOOTSTEP_GAIN
+        else:
+            return
+        if not takes:
             return
         import random
-        choices = [i for i in range(len(self.footsteps)) if i != self.last_footstep] or [0]
+        choices = [i for i in range(len(takes)) if i != self.last_footstep] or [0]
         self.last_footstep = random.choice(choices)
-        sound = self.footsteps[self.last_footstep]
-        sound.set_volume(round(self.effects_level * self.FOOTSTEP_GAIN * 128 / 100))
+        sound = takes[self.last_footstep]
+        sound.set_volume(round(self.effects_level * gain * 128 / 100))
         sound.play()
 
-    def play_jump(self):
-        self.play_footstep()
+    def play_jump(self, footing='grass'):
+        self.play_footstep(footing)
         if not self.jump_loaded:
             self.jump_loaded = True
             try:
@@ -164,11 +180,12 @@ class MusicManager:
             track.set_volume(round(self.music_level * self.GAINS[self.current] * 128 / 100))
 
     def close(self):
-        if (self.click_sound is not None or self.footsteps or self.jump_sound is not None
+        if (self.click_sound is not None or self.footsteps or self.water_steps or self.jump_sound is not None
                 or any(self.color_sounds.values())):
             pico2d.Mix_HaltChannel(-1)
             self.click_sound = None
             self.footsteps = None
+            self.water_steps = None
             self.jump_sound = None
             self.color_sounds = {}
         track = self.tracks.get(self.current)

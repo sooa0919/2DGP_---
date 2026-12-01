@@ -30,7 +30,7 @@ class ForestBlockout:
         self.door_effect = DoorEffectRenderer()
         self.lighting = ForestLighting()
         self.leaves = GameplayLeaves()
-        self.grass = GrassField(getattr(level, 'grass_path', None))
+        self.grass = GrassField(getattr(level, 'tufts_path', None))
         self.dust = LandingDust()
         self.ripples = WaterRipples()
         self.color_effects = ColorEffects()

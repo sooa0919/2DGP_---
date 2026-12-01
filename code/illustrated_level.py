@@ -1,5 +1,6 @@
 """Stage one: collision and devices placed on the supplied illustration."""
 from .level import Level, Platform
+from .settings import IMAGE_ROOT
 from .diamond import Diamond
 from .stage_geometry import terrain_collision_rectangles, SpanTerrain
 from .stage_devices import StageDevice, StageColorSource, ColorSprout, LeafPlatform, ShapedWater, Elevator, RisingDoor
@@ -13,6 +14,7 @@ WATERFALL_PERIOD = WATERFALL_FRAMES * WATERFALL_FRAME_TIME
 
 
 class IllustratedLevel(SpanTerrain, Level):
+    grass_path = IMAGE_ROOT / 'background/stage1/grass_columns.json'
     is_tutorial = False  # Key hints and the wake-up are in the tutorial stage.
     gimmicks_enabled = True
     show_color_messages = False

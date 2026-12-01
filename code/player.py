@@ -97,7 +97,7 @@ class Player:
                     and event.key not in self.keys and self.grounded):
                 self.velocity_y = getattr(self.level, 'jump_speed', self.JUMP_SPEED)
                 self.grounded = False
-                if self.on_jump is not None and not self.in_water:
+                if self.on_jump is not None:
                     self.on_jump()
             self.keys.add(event.key)
         elif event.type == pico2d.SDL_KEYUP:
@@ -133,7 +133,8 @@ class Player:
             landed = self._animate(dt, dx)
             # Pushing against a wall keeps the run cycle but makes no steps.
             walked = self.step_pending and abs(self.x - start_x) > .5
-            if (walked or landed) and not self.in_water and self.on_footstep is not None:
+            # Steps in water too: the listener picks the sound from the footing.
+            if (walked or landed) and self.on_footstep is not None:
                 self.on_footstep()
             if landed and not self.in_water and self.on_land is not None:
                 self.on_land(self.x, self.bottom)

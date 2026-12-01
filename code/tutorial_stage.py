@@ -147,7 +147,8 @@ class TutorialStage(SpanTerrain, Level):
     step_height = 10
     object_shadows = False  # Stage one's painted shadows do not fit here.
     art = 'tutorial'  # Drawn by TutorialArt.
-    grass_path = IMAGE_ROOT / 'background/tutorial/grass_tufts.json'
+    tufts_path = IMAGE_ROOT / 'background/tutorial/grass_tufts.json'
+    grass_path = IMAGE_ROOT / 'background/tutorial/grass_columns.json'
 
     def __init__(self):
         self.name = '숲의 입구'

@@ -108,6 +108,30 @@ class SpanTerrain:
             if hasattr(p, 'surface_y'):
                 self._leaf_columns.setdefault(p.left, []).append(p)
 
+    grass_path = None  # grass_columns.json (tools/make_grass_map.py); None: all grass.
+
+    @property
+    def grass_columns(self):
+        if not hasattr(self, '_grass_columns'):
+            path = self.grass_path
+            self._grass_columns = (
+                {tuple(c) for c in json.loads(path.read_text(encoding='utf-8'))}
+                if path is not None and path.exists() else None)
+        return self._grass_columns
+
+    def footing(self, player):
+        """What the feet are on, for footstep sounds: 'water' when wading,
+        'grass' on a grassy floor, 'hard' on other ground, None on anything
+        else (leaf mats, vines, light, lifts)."""
+        if getattr(player, 'in_water', False):
+            return 'water'
+        column = int(player.x // 2) * 2
+        for p in self._terrain_columns.get(column, ()):
+            if abs(p.surface_y(player.x) - player.bottom) < 3:
+                grass = self.grass_columns
+                return 'grass' if grass is None or (p.left, round(p.center_top)) in grass else 'hard'
+        return None
+
     def collision_platforms_near(self, left, right):
         result = {}
         for col in range(int(left) // 128, int(right) // 128 + 1):
