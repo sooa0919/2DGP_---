@@ -1,5 +1,5 @@
 """The move to the next stage: dark sweeps in from the right, then light
-returns from the left on the new stage.
+returns, also from the right, on the new stage.
 
 It stands in for LoadingScreen in main's loading flow (phases 'out',
 'loading', 'in', 'done'; `needs_level` once the screen is fully dark).
@@ -47,28 +47,37 @@ class StageWipe:
         elif self.phase == 'in' and self.time >= self.IN:
             self.phase, self.time = 'done', 0.0
 
-    def dark_from(self):
-        """Screen x where the dark begins; it covers everything to its right."""
+    def boundary(self):
+        """Screen x of the moving edge. Going out the dark lies to its right;
+        coming in it lies to its left. Both sweep right to left."""
+        span = SCREEN_WIDTH + self.EDGE * 2
         if self.phase == 'out':
-            # The edge starts just off the right side and ends past the left.
-            t = self.ease(self.time / self.OUT)
-            return SCREEN_WIDTH + self.EDGE - t * (SCREEN_WIDTH + self.EDGE * 2)
+            return SCREEN_WIDTH + self.EDGE - self.ease(self.time / self.OUT) * span
         if self.phase == 'in':
-            # Light comes back from the left: the dark retreats to the right.
-            t = self.ease(self.time / self.IN)
-            return -self.EDGE + t * (SCREEN_WIDTH + self.EDGE * 2)
-        if self.phase == 'loading':
-            return -self.EDGE
-        return SCREEN_WIDTH + self.EDGE
+            return SCREEN_WIDTH + self.EDGE - self.ease(self.time / self.IN) * span
+        return -self.EDGE if self.phase == 'loading' else SCREEN_WIDTH + self.EDGE
+
+    def dark_span(self):
+        """(left, right) of the fully dark part of the screen."""
+        x = self.boundary()
+        if self.phase == 'in':
+            return 0.0, max(0.0, min(SCREEN_WIDTH, x - self.EDGE))  # Light returns from the right.
+        if self.phase == 'done':
+            return SCREEN_WIDTH, SCREEN_WIDTH
+        return min(SCREEN_WIDTH, max(0.0, x)), SCREEN_WIDTH
 
     def draw(self):
         if self.done:
             return
-        x = self.dark_from()
-        solid = max(0.0, x)
-        if solid < SCREEN_WIDTH:
-            self.black.draw((solid + SCREEN_WIDTH) / 2, SCREEN_HEIGHT / 2, SCREEN_WIDTH - solid, SCREEN_HEIGHT)
-        if x - self.EDGE < SCREEN_WIDTH and x > 0:
+        left, right = self.dark_span()
+        if right > left:
+            self.black.draw((left + right) / 2, SCREEN_HEIGHT / 2, right - left, SCREEN_HEIGHT)
+        x = self.boundary()
+        if self.phase == 'in':
+            # The soft edge faces right: clear on the right, dark toward the left.
+            if x > 0 and x - self.EDGE < SCREEN_WIDTH:
+                self.edge.composite_draw(0, 'h', x - self.EDGE / 2, SCREEN_HEIGHT / 2, self.EDGE, SCREEN_HEIGHT)
+        elif self.phase == 'out' and x > 0 and x - self.EDGE < SCREEN_WIDTH:
             self.edge.draw(x - self.EDGE / 2, SCREEN_HEIGHT / 2, self.EDGE, SCREEN_HEIGHT)
         if self.phase == 'loading':
             self.presented = True

@@ -10,15 +10,17 @@ class StageWipeTests(unittest.TestCase):
         with patch('pico2d.load_image', side_effect=lambda *_: Mock()):
             self.wipe = StageWipe()
 
-    def test_dark_sweeps_in_from_the_right_then_light_returns_from_the_left(self):
+    def test_dark_sweeps_in_from_the_right_then_light_returns_from_the_right_too(self):
         wipe = self.wipe
         edges = []
         for _ in range(7):
-            edges.append(wipe.dark_from())
+            edges.append(wipe.dark_span())
             wipe.update(wipe.OUT / 7)
-        # Out: the dark's left edge moves from off the right to off the left.
-        self.assertGreater(edges[0], SCREEN_WIDTH)
-        self.assertEqual(edges, sorted(edges, reverse=True))
+        # Out: dark on the right, its left edge moving from off the right to the left.
+        self.assertEqual(edges[0][1] - edges[0][0], 0)
+        self.assertTrue(all(right == SCREEN_WIDTH for _, right in edges))
+        lefts = [left for left, _ in edges]
+        self.assertEqual(lefts, sorted(lefts, reverse=True))
         wipe.update(wipe.OUT)
         self.assertEqual(wipe.phase, 'loading')
         self.assertFalse(wipe.needs_level)  # Not until a fully dark frame is shown.
@@ -29,11 +31,14 @@ class StageWipeTests(unittest.TestCase):
         self.assertEqual(wipe.phase, 'in')
         edges = []
         for _ in range(7):
-            edges.append(wipe.dark_from())
+            edges.append(wipe.dark_span())
             wipe.update(wipe.IN / 7)
-        # In: the left side lights first, the dark retreats to the right.
-        self.assertLess(edges[0], 0)
-        self.assertEqual(edges, sorted(edges))
+        # In: the right side lights first; the dark stays on the left and shrinks.
+        self.assertEqual(edges[0], (0.0, SCREEN_WIDTH))
+        self.assertTrue(all(left == 0 for left, _ in edges))
+        rights = [right for _, right in edges]
+        self.assertEqual(rights, sorted(rights, reverse=True))
+        self.assertLess(rights[-1], SCREEN_WIDTH / 2)
         wipe.update(wipe.IN)
         self.assertTrue(wipe.done)
 
