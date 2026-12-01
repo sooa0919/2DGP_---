@@ -1,0 +1,101 @@
+{
+ "vine_0": {
+  "box": [
+   440,
+   5,
+   741,
+   509
+  ],
+  "props": false
+ },
+ "lift_0": {
+  "box": [
+   1770,
+   10,
+   2091,
+   391
+  ],
+  "props": true
+ },
+ "lift_1": {
+  "box": [
+   2072,
+   10,
+   2393,
+   391
+  ],
+  "props": true
+ },
+ "upper_lamp": {
+  "box": [
+   2905,
+   508,
+   3226,
+   809
+  ],
+  "props": false
+ },
+ "elevator": {
+  "box": [
+   3370,
+   0,
+   3831,
+   341
+  ],
+  "props": true
+ },
+ "source_ground_source": {
+  "box": [
+   14,
+   0,
+   315,
+   243
+  ],
+  "props": true
+ },
+ "source_lamp_door": {
+  "box": [
+   3025,
+   222,
+   3326,
+   483
+  ],
+  "props": false
+ },
+ "source_source_ceiling": {
+  "box": [
+   3742,
+   315,
+   4043,
+   576
+  ],
+  "props": false
+ },
+ "source_sprout": {
+  "box": [
+   755,
+   345,
+   1056,
+   606
+  ],
+  "props": true
+ },
+ "waterfall": {
+  "box": [
+   190,
+   0,
+   651,
+   801
+  ],
+  "props": true
+ },
+ "pool": {
+  "box": [
+   2407,
+   0,
+   2748,
+   171
+  ],
+  "props": true
+ }
+}

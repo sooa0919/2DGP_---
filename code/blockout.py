@@ -9,6 +9,7 @@ from .tutorial_art import TutorialArt
 from .door_effect import DoorEffectRenderer
 from .forest_lighting import ForestLighting
 from .gameplay_leaves import GameplayLeaves
+from .color_bloom import ColorBloom
 from .ground_effects import GrassField, KickUp, LandingDust, WaterRipples
 from .color_effects import ColorEffects
 
@@ -33,6 +34,7 @@ class ForestBlockout:
         self.grass = GrassField(getattr(level, 'tufts_path', None))
         self.dust = LandingDust()
         self.kick = KickUp()
+        self.bloom = ColorBloom(level)  # Color seeping out around colored objects.
         self.ripples = WaterRipples()
         self.color_effects = ColorEffects()
         self.time = 0.0
@@ -49,6 +51,7 @@ class ForestBlockout:
             events.clear()
         self.dust.update(dt)
         self.kick.update(dt)
+        self.bloom.update(dt)
         self.ripples.update(dt, player, self.level)
         self.color_effects.update(dt)
 
@@ -75,9 +78,13 @@ class ForestBlockout:
                 layer.draw(start + width / 2, height / 2 - camera_y, width, height)
         self.leaves.draw_background(camera_x, camera_y, self.time)
         self.stage.draw_objects(camera_x, camera_y)
+        if not self.colored:
+            self.bloom.draw('props', camera_x, camera_y)
         self.diamonds.draw(self.level.color_sources, camera_x, camera_y)
         self.stage.draw_devices(camera_x, camera_y, include_water=False)
         self.stage.draw_terrain(camera_x, camera_y)
+        if not self.colored:
+            self.bloom.draw('terrain', camera_x, camera_y)
         if player is not None:
             self.lighting.draw_player_glow(player, camera_x, camera_y, self.time)
 
