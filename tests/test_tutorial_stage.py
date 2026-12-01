@@ -199,6 +199,7 @@ class StageSequenceTests(unittest.TestCase):
         players = [Mock(respawn_pending=False, waking_up=False, color=None),
                    Mock(respawn_pending=False, waking_up=False, color=None)]
         hints = Mock(return_value=Mock(paused=False))
+        wipes = []
         frame = 0
 
         def events():
@@ -217,6 +218,7 @@ class StageSequenceTests(unittest.TestCase):
                             RespawnFade=Mock(return_value=Mock(active=False)),
                             TitleScreen=Mock(return_value=Mock(handle_event=Mock(return_value='new'))),
                             LoadingScreen=FakeLoading,
+                            StageWipe=Mock(side_effect=lambda: wipes.append(FakeLoading()) or wipes[-1]),
                             Level=Mock(return_value=tutorial_level), Player=Mock(side_effect=players),
                             Background=Mock(), ColorHUD=Mock(), Tutorial=hints,
                             SettingsButton=Mock(return_value=Mock(clicked=Mock(return_value=False), hover=False)),
@@ -229,6 +231,7 @@ class StageSequenceTests(unittest.TestCase):
         players[0].start_wake_up.assert_called_once()
         players[1].start_wake_up.assert_not_called()
         self.assertEqual(hints.call_count, 1)  # Key hints only in the tutorial.
+        self.assertEqual(len(wipes), 1)  # A wipe, not the loading screen, between stages.
 
 
 if __name__ == '__main__':

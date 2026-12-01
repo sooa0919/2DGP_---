@@ -16,6 +16,7 @@ from code.color_system import ColorSystem
 from code.settings import SCREEN_HEIGHT, SCREEN_WIDTH
 from code.title import TitleScreen
 from code.loading import LoadingScreen
+from code.stage_wipe import StageWipe
 from code.settings_menu import SettingsMenu
 from code.audio import MusicManager
 from code.respawn import RespawnFade
@@ -209,7 +210,7 @@ def main():
             if loading is None and following is not None and getattr(level, 'complete', False) is True:
                 next_level = following
                 player.keys.clear()
-                loading = LoadingScreen()
+                loading = StageWipe()  # Dark from the right, light again from the left.
             if hud and loading is None and not settings_open:
                 hud.update(dt, player, colors)
             target_x, target_y = (level.camera_target(player) if hasattr(level, 'camera_target')
