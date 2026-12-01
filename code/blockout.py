@@ -5,6 +5,7 @@ from .display import load_smooth_image
 from .settings import IMAGE_ROOT, SCREEN_WIDTH, SCREEN_HEIGHT
 from .diamond import DiamondRenderer
 from .stage_art import StageArt
+from .tutorial_art import TutorialArt
 from .door_effect import DoorEffectRenderer
 from .forest_lighting import ForestLighting
 from .gameplay_leaves import GameplayLeaves
@@ -24,11 +25,12 @@ class ForestBlockout:
         self.colored = False
         self.palette_key_down = False
         self.diamonds = DiamondRenderer()
-        self.stage = StageArt(level)
+        # Each stage draws its own terrain and devices.
+        self.stage = (TutorialArt if getattr(level, 'art', None) == 'tutorial' else StageArt)(level)
         self.door_effect = DoorEffectRenderer()
         self.lighting = ForestLighting()
         self.leaves = GameplayLeaves()
-        self.grass = GrassField()
+        self.grass = GrassField(getattr(level, 'grass_path', None))
         self.dust = LandingDust()
         self.color_effects = ColorEffects()
         self.time = 0.0
@@ -77,7 +79,8 @@ class ForestBlockout:
         # own alpha silhouette avoids making the rest of the water see-through.
         if player is not None and player.in_water:
             player.draw(camera_x, camera_y, opacity=.65)
-        self.door_effect.draw(self.level.door_effect, camera_x, camera_y)
+        if getattr(self.level, 'door_effect', None) is not None:
+            self.door_effect.draw(self.level.door_effect, camera_x, camera_y)
         self.lighting.draw(self.level, camera_x, camera_y, self.time,
                            colored=self.colored)
         self.stage.draw_dormant_vines(camera_x, camera_y)

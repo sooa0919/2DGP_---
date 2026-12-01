@@ -43,7 +43,8 @@ class RespawnFade:
             self.phase, self.time = 'black', 0.0
         elif self.phase == 'black' and self.presented:
             player.enter_level(level)
-            player.start_wake_up()
+            if getattr(level, 'is_tutorial', False):
+                player.start_wake_up()
             camera.snap_to(player.x, player.y)
             colors.reset()
             if tutorial is not None:

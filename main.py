@@ -9,7 +9,8 @@ from code.camera import Camera
 from code.collision_debug import CollisionDebug
 from code.display import clear_canvas, configure_fullscreen
 from code.player import Player
-from code.illustrated_level import IllustratedLevel as Level
+# A new game starts with the tutorial stage; each stage names the next.
+from code.tutorial_stage import TutorialStage as Level
 from code.tutorial import Tutorial
 from code.color_system import ColorSystem
 from code.settings import SCREEN_HEIGHT, SCREEN_WIDTH
@@ -63,6 +64,7 @@ def main():
         respawn = RespawnFade()
         background = None
         hud = gear = None
+        next_level = None  # Set when a stage is cleared.
         previous = perf_counter()
         running = True
         while running:
@@ -97,7 +99,7 @@ def main():
                             respawn.reset()
                             title = TitleScreen(on_click=music.play_click)
                             music.play('title')
-                            level = background = player = camera = colors = tutorial = hud = gear = None
+                            level = background = player = camera = colors = tutorial = hud = gear = next_level = None
                         previous = perf_counter()
                         dt = 0.0
                         break
@@ -147,7 +149,8 @@ def main():
             if loading is not None:
                 if loading.needs_level:
                     respawn.reset()
-                    level = Level()
+                    level = (next_level or Level)()
+                    next_level = None
                     collision_debug.visible = False
                     background = Background(level)
                     player = Player(level)
@@ -156,7 +159,8 @@ def main():
                     player.on_land = background.dust.spawn
                     level.on_vine = music.play_vine
                     player.enter_level(level)
-                    player.start_wake_up()
+                    if getattr(level, 'is_tutorial', False):
+                        player.start_wake_up()  # Collapsed, then up: the tutorial's opening.
                     camera = Camera(SCREEN_WIDTH, level.width,
                                     getattr(level, 'height', SCREEN_HEIGHT))
                     colors = ColorSystem()
@@ -171,7 +175,8 @@ def main():
                 loading.update(dt)
                 if loading.phase in ('in', 'done'):
                     music.play('tutorial')
-                if loading.phase in ('out', 'loading'):
+                # Fading out of a cleared stage draws the stage itself below.
+                if loading.phase == 'loading' or (loading.phase == 'out' and title is not None):
                     clear_canvas()
                     if loading.phase == 'out':
                         title.draw()
@@ -200,6 +205,11 @@ def main():
                 respawn.update(dt, level, player, camera, colors, tutorial)
             if tutorial and loading is None and not settings_open and not respawn.active:
                 tutorial.update(dt, level, player, colors)
+            following = getattr(level, 'next_level', None)
+            if loading is None and following is not None and getattr(level, 'complete', False) is True:
+                next_level = following
+                player.keys.clear()
+                loading = LoadingScreen()
             if hud and loading is None and not settings_open:
                 hud.update(dt, player, colors)
             target_x, target_y = (level.camera_target(player) if hasattr(level, 'camera_target')

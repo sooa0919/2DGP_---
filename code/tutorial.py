@@ -13,6 +13,9 @@ class Tutorial:
         self.keys = {name: [load_smooth_image(str(folder / f'key_{name}_{frame}.png')) for frame in (0, 1)]
                      for name in ('a', 'd', 's', 'space')}
         self.mouse = [load_smooth_image(str(folder / f'mouse_{frame}.png')) for frame in (0, 1)]
+        # 1-3 keycaps (tools/make_hud.py) for switching the held color.
+        self.number_keys = {color: load_smooth_image(str(folder / f'hud_key_{i + 1}.png'))
+                            for i, color in enumerate(('blue', 'green', 'yellow'))}
         self.reset()
 
     def reset(self):
@@ -26,6 +29,8 @@ class Tutorial:
         self.jumped = False
         self.fell = False
         self.drop_serial = 0
+        self.refusal_serial = 0
+        self.switch_to = None  # A color something asked for while another was held.
 
     def handle_event(self, event, player):
         if event.type in (pico2d.SDL_MOUSEMOTION, pico2d.SDL_MOUSEBUTTONDOWN, pico2d.SDL_MOUSEBUTTONUP):
@@ -45,6 +50,14 @@ class Tutorial:
             self.drop_serial = player.drop_serial
             self.fell = True
         self.complete = level.complete
+        serial = getattr(colors, 'refusal_serial', 0)
+        if serial != self.refusal_serial:
+            self.refusal_serial = serial
+            refusal = getattr(colors, 'refusal', None)
+            if refusal and refusal[0] == 'needs' and player.color is not None:
+                self.switch_to = refusal[1]
+        if self.switch_to is not None and player.color in (None, self.switch_to):
+            self.switch_to = None
 
     KEY_WIDTHS = {'space': 72}
 
@@ -57,7 +70,10 @@ class Tutorial:
         x = max(44, min(SCREEN_WIDTH - 44, player.x - camera_x))
         size = player.draw_size
         y = min(SCREEN_HEIGHT - 72, player.bottom - camera_y + size + 22 + math.sin(self.time * 4) * 2)
-        if not self.moved:
+        if self.switch_to is not None:
+            # Press the number of the color that was asked for.
+            self.number_keys[self.switch_to].draw(round(x), round(y), 40, 40)
+        elif not self.moved:
             self.key_icon('a', x - 24, y)
             self.key_icon('d', x + 24, y)
         elif not self.jumped:

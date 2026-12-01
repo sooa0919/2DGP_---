@@ -93,6 +93,7 @@ class RespawnTests(unittest.TestCase):
 
     def test_game_loop_blocks_clicks_and_movement_until_spawn_fade_finishes(self):
         import main as game
+        self.level.is_tutorial = True  # The wake-up belongs to the tutorial stage.
         frame = 0
         phases = []
 
@@ -136,3 +137,21 @@ class RespawnTests(unittest.TestCase):
         movement.assert_not_called()
         clicks.assert_not_called()
         self.assertEqual(wake.call_count, 2)  # Initial start and the fall respawn.
+
+
+class StageOneRespawnTests(unittest.TestCase):
+    def test_stage_one_respawns_standing_without_the_wake_up(self):
+        with patch('pico2d.load_image', return_value=Mock(w=512, h=128)):
+            level = IllustratedLevel()
+            player = Player(level)
+            fade = RespawnFade()
+        player.enter_level(level)
+        self.assertFalse(level.is_tutorial)
+        camera, colors = Camera(1152, level.width, level.height), ColorSystem()
+        player.respawn_pending = True
+        fade.update(0, level, player, camera, colors)
+        fade.update(fade.FADE_OUT, level, player, camera, colors)
+        fade.draw()
+        fade.update(0, level, player, camera, colors)
+        self.assertEqual(fade.phase, 'in')
+        self.assertFalse(player.waking_up)

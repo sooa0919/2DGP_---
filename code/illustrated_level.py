@@ -13,7 +13,7 @@ WATERFALL_PERIOD = WATERFALL_FRAMES * WATERFALL_FRAME_TIME
 
 
 class IllustratedLevel(Level):
-    is_tutorial = True
+    is_tutorial = False  # Key hints and the wake-up are in the tutorial stage.
     gimmicks_enabled = True
     show_color_messages = False
     starting_blue = False

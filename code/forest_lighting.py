@@ -37,7 +37,8 @@ class ForestLighting:
             sunray.draw(x, SCREEN_HEIGHT/2 + 80 + math.sin(time*.21+i)*8,
                              300 + 10*math.sin(time*.4+i), SCREEN_HEIGHT*1.5)
         sunray.opacify(1)
-        self.draw_object_shadows(camera_x, camera_y)
+        if getattr(level, 'object_shadows', True):
+            self.draw_object_shadows(camera_x, camera_y)
         for i, source in enumerate(level.color_sources):
             color = (source.stored_color if hasattr(source, 'stored_color')
                      else 'blue' if source.has_blue else None)
@@ -47,7 +48,8 @@ class ForestLighting:
             if getattr(source, 'sprite_name', None) == 'source_ceiling':
                 x, y = 3878, 443  # The luminous orb, rather than its hanging stem.
             self.glow(x, y, color, 135, .58 + .045*math.sin(time*1.7+i), camera_x, camera_y)
-        for i, switch in enumerate((level.upper_lamp, level.elevator_switch)):
+        switches = getattr(level, 'light_switches', None) or (level.upper_lamp, level.elevator_switch)
+        for i, switch in enumerate(switches):
             self.glow((switch.left+switch.right)/2, (switch.bottom+switch.top)/2,
                       'yellow' if switch.active else 'neutral', 145 if switch.active else 95,
                       .55+.045*math.sin(time*1.9+i) if switch.active else .10,

@@ -1,0 +1,235 @@
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import pico2d
+
+from code.color_system import ColorSystem
+from code.illustrated_level import IllustratedLevel
+from code.player import Player
+from code.tutorial import Tutorial
+from code.tutorial_stage import TutorialStage, GROUND
+
+FPS = 60
+
+
+class TutorialStageTests(unittest.TestCase):
+    def setUp(self):
+        self.level = TutorialStage()
+        with patch('pico2d.load_image', return_value=Mock(w=512, h=128)):
+            self.player = Player(self.level)
+        self.player.enter_level(self.level)
+        self.colors = ColorSystem()
+
+    def tick(self, frames=1):
+        for _ in range(frames):
+            self.player.update(1 / FPS)
+            self.level.update(1 / FPS, self.player)
+
+    def key(self, key, down=True):
+        self.player.handle_event(SimpleNamespace(type=pico2d.SDL_KEYDOWN if down else pico2d.SDL_KEYUP, key=key))
+
+    def tap(self, key):
+        self.key(key)
+        self.key(key, False)
+
+    def walk(self, x, jump_when_blocked=False):
+        k = pico2d.SDLK_d if x > self.player.x else pico2d.SDLK_a
+        self.key(k)
+        last, stuck = self.player.x, 0
+        for _ in range(900):
+            self.tick()
+            if (self.player.x >= x) if k == pico2d.SDLK_d else (self.player.x <= x):
+                break
+            stuck = stuck + 1 if abs(self.player.x - last) < .2 and self.player.grounded else 0
+            if stuck > 3 and jump_when_blocked:
+                self.tap(pico2d.SDLK_SPACE)
+                stuck = 0
+            last = self.player.x
+        self.key(k, False)
+        self.tick(30)
+
+    def hop(self, x):
+        self.key(pico2d.SDLK_d)
+        self.tap(pico2d.SDLK_SPACE)
+        for _ in range(60):
+            self.tick()
+            if self.player.x >= x:
+                self.key(pico2d.SDLK_d, False)
+        self.key(pico2d.SDLK_d, False)
+        self.tick(20)
+
+    def click(self, x, y):
+        result = self.colors.interact_at(x, y, self.level, self.player)
+        self.tick(5)
+        return result
+
+    def at(self, bottom):
+        self.assertTrue(self.player.grounded)
+        self.assertAlmostEqual(self.player.bottom, bottom, delta=2)
+
+    def test_whole_route_teaches_each_section_and_reaches_the_gate(self):
+        level = self.level
+        # 1. Controls: two steps up, onto the leaf mat, drop through it with S.
+        self.walk(520, jump_when_blocked=True)
+        self.at(230)
+        self.walk(700)
+        self.assertGreater(self.player.bottom, 200)
+        self.tap(pico2d.SDLK_s)
+        self.tick(60)
+        self.at(GROUND)
+        # 2. Blue: the frozen wall blocks until it gets blue; the pool freezes when its blue is taken.
+        self.walk(1050)
+        self.assertTrue(self.click(1000, 106))
+        self.walk(1300)
+        self.assertLess(self.player.x, level.ice_wall.left)
+        self.assertTrue(self.click(1180, 120))
+        self.walk(1380)
+        self.assertGreater(self.player.x, level.ice_wall.right)
+        self.assertTrue(self.click(1500, 50))
+        self.assertFalse(level.pool.has_blue)
+        self.walk(1760, jump_when_blocked=True)
+        self.at(180)
+        # 3. Switching: the lamp wants yellow; holding blue, press 3.
+        self.walk(2150)
+        self.assertFalse(self.click(2185, 240))
+        self.assertEqual(self.colors.refusal[:2], ('needs', 'yellow'))
+        self.colors.handle_event(SimpleNamespace(type=pico2d.SDL_KEYDOWN, key=pico2d.SDLK_3), level, self.player, 0)
+        self.assertEqual(self.player.color, 'yellow')
+        # 4. Yellow: the lamp lights the platforms over the pit.
+        self.assertTrue(self.click(2185, 240))
+        self.assertTrue(level.lamp.active)
+        self.walk(2330)
+        for x, top in ((2495, 225), (2645, 260), (2795, 295), (2900, 300)):
+            self.hop(x)
+            self.at(top)
+        # 5. Green: take it from the sprout, grow the vine, climb to the gate.
+        self.walk(2990)
+        self.assertTrue(self.click(2990, 334))
+        self.walk(3290)
+        self.assertTrue(self.click(3365, 330))
+        self.tick(80)
+        for _ in range(4):
+            self.tap(pico2d.SDLK_SPACE)
+            self.key(pico2d.SDLK_d)
+            self.tick(8)
+            self.key(pico2d.SDLK_d, False)
+            self.tick(45)
+        self.at(520)
+        self.walk(3860)
+        self.assertTrue(level.complete)
+        self.assertIs(level.next_level, IllustratedLevel)
+
+    def test_falling_into_the_pool_or_the_light_pit_never_strands_the_player(self):
+        # Into the liquid pool, then back out to the left.
+        self.player.x, self.player.y = 1550, 200
+        self.player.grounded = False
+        self.tick(60)
+        self.at(24)
+        self.walk(1300, jump_when_blocked=True)
+        self.at(GROUND)
+        # Into the dark light pit, then up its step and back onto the ledge.
+        self.player.x, self.player.y = 2600, 200
+        self.player.grounded = False
+        self.tick(60)
+        self.at(24)
+        self.walk(2200, jump_when_blocked=True)
+        self.at(180)
+
+    def test_far_side_of_each_pit_is_out_of_reach_without_its_color(self):
+        # Straight from the pool's floor the ledge is too high.
+        self.player.x, self.player.y = 1640, 24 + Player.DRAW_SIZE / 2
+        self.walk(1760, jump_when_blocked=True)
+        self.assertLess(self.player.x, 1700)
+        # Without the lamp, the light platforms are not there.
+        self.assertFalse(any(p in self.level.collision_platforms() for p in self.level.light_slabs))
+        self.level.lamp.active = True
+        self.assertTrue(all(p in self.level.collision_platforms() for p in self.level.light_slabs))
+
+    def test_reset_brings_back_the_liquid_pool_and_full_sources(self):
+        self.level.pool.has_blue = False
+        self.level.ice_wall.has_blue = True
+        self.level.color_sources[1].active = False
+        self.level.lamp.active = True
+        self.level.reset()
+        self.assertTrue(self.level.pool.has_blue)
+        self.assertFalse(self.level.ice_wall.has_blue)
+        self.assertTrue(self.level.color_sources[1].active)
+        self.assertFalse(self.level.lamp.active)
+
+    def test_number_key_hint_appears_for_the_color_asked_for_and_goes_once_switched(self):
+        with patch('pico2d.load_image', side_effect=lambda *_: Mock(w=64, h=64)):
+            ui = Tutorial()
+        ui.moved = ui.jumped = ui.fell = True
+        self.player.x, self.player.y = 2160, 180 + Player.DRAW_SIZE / 2
+        self.player.color = 'blue'
+        self.assertFalse(self.click(2185, 240))
+        ui.update(1 / FPS, self.level, self.player, self.colors)
+        self.assertEqual(ui.switch_to, 'yellow')
+        ui.draw(self.level, self.player, self.colors, 1800, 0)
+        ui.number_keys['yellow'].draw.assert_called_once()
+        self.player.color = 'yellow'
+        ui.update(1 / FPS, self.level, self.player, self.colors)
+        self.assertIsNone(ui.switch_to)
+
+
+class FakeLoading:
+    """Like LoadingScreen: asks for the level, and is done once it is ready."""
+    def __init__(self):
+        self.ready = False
+        self.phase = 'done'
+
+    needs_level = property(lambda self: not self.ready)
+    done = property(lambda self: self.ready)
+
+    def update(self, dt):
+        pass
+
+    def draw(self):
+        pass
+
+
+class StageSequenceTests(unittest.TestCase):
+    def test_new_game_wakes_up_in_the_tutorial_then_clearing_it_loads_stage_one(self):
+        import main as game
+        tutorial_level = SimpleNamespace(width=4000, height=720, is_tutorial=True, complete=False,
+                                         next_level=None)
+        stage_one = SimpleNamespace(width=4096, height=1008, is_tutorial=False, complete=False)
+        tutorial_level.next_level = Mock(return_value=stage_one)
+        players = [Mock(respawn_pending=False, waking_up=False, color=None),
+                   Mock(respawn_pending=False, waking_up=False, color=None)]
+        hints = Mock(return_value=Mock(paused=False))
+        frame = 0
+
+        def events():
+            nonlocal frame
+            frame += 1
+            if frame == 1:  # Any click on the title starts a new game.
+                return [SimpleNamespace(type=pico2d.SDL_MOUSEBUTTONDOWN, button=1, x=10, y=10)]
+            if frame == 4:
+                tutorial_level.complete = True
+            if frame >= 9:
+                return [SimpleNamespace(type=pico2d.SDL_QUIT)]
+            return []
+
+        with patch.multiple(game, configure_fullscreen=Mock(), clear_canvas=Mock(),
+                            GameCursor=Mock(return_value=Mock(position=None)), MusicManager=Mock(),
+                            RespawnFade=Mock(return_value=Mock(active=False)),
+                            TitleScreen=Mock(return_value=Mock(handle_event=Mock(return_value='new'))),
+                            LoadingScreen=FakeLoading,
+                            Level=Mock(return_value=tutorial_level), Player=Mock(side_effect=players),
+                            Background=Mock(), ColorHUD=Mock(), Tutorial=hints,
+                            SettingsButton=Mock(return_value=Mock(clicked=Mock(return_value=False), hover=False)),
+                            Camera=Mock(return_value=Mock(x=0, y=0, view_position=Mock(return_value=(0, 0)))),
+                            ColorSystem=Mock()), \
+             patch.multiple(pico2d, open_canvas=Mock(), close_canvas=Mock(), update_canvas=Mock(),
+                            delay=Mock(), get_events=events):
+            game.main()
+        tutorial_level.next_level.assert_called_once_with()
+        players[0].start_wake_up.assert_called_once()
+        players[1].start_wake_up.assert_not_called()
+        self.assertEqual(hints.call_count, 1)  # Key hints only in the tutorial.
+
+
+if __name__ == '__main__':
+    unittest.main()
