@@ -9,7 +9,7 @@ from .tutorial_art import TutorialArt
 from .door_effect import DoorEffectRenderer
 from .forest_lighting import ForestLighting
 from .gameplay_leaves import GameplayLeaves
-from .ground_effects import GrassField, LandingDust, WaterRipples
+from .ground_effects import GrassField, KickUp, LandingDust, WaterRipples
 from .color_effects import ColorEffects
 
 
@@ -32,6 +32,7 @@ class ForestBlockout:
         self.leaves = GameplayLeaves()
         self.grass = GrassField(getattr(level, 'tufts_path', None))
         self.dust = LandingDust()
+        self.kick = KickUp()
         self.ripples = WaterRipples()
         self.color_effects = ColorEffects()
         self.time = 0.0
@@ -47,6 +48,7 @@ class ForestBlockout:
                 self.dust.spawn(x, y, strength)
             events.clear()
         self.dust.update(dt)
+        self.kick.update(dt)
         self.ripples.update(dt, player, self.level)
         self.color_effects.update(dt)
 
@@ -99,6 +101,7 @@ class ForestBlockout:
             player.draw(camera_x, camera_y)
             self.grass.draw(camera_x, camera_y, colored=self.colored, near=(player.x, player.bottom))
         self.dust.draw(camera_x, camera_y, colored=self.colored)
+        self.kick.draw(camera_x, camera_y, colored=self.colored)
         self.leaves.draw_foreground(camera_x, camera_y, self.time)
         # Color always glows on top, untouched by the forest shade.
         self.color_effects.draw(camera_x, camera_y)

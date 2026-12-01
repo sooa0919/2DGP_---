@@ -127,6 +127,75 @@ class LandingDust:
         image.opacify(1.0)
 
 
+class KickUp:
+    """Dust, and on grass a few clipped blades, flicked up behind running feet."""
+    GRAVITY = 620.0
+    BITS = 3
+
+    def __init__(self):
+        self.dust = load_smooth_image(str(IMAGE_ROOT / 'effects/dust_puff.png'))
+        self.gray_dust = load_smooth_image(str(IMAGE_ROOT / 'effects/dust_puff_gray.png'))
+        self.bits = [load_smooth_image(str(IMAGE_ROOT / f'effects/grass_bit_{i}.png')) for i in range(self.BITS)]
+        self.gray_bits = [load_smooth_image(str(IMAGE_ROOT / f'effects/grass_bit_{i}_gray.png'))
+                          for i in range(self.BITS)]
+        self.particles = []
+        self.random = random.Random()
+
+    def spawn(self, x, y, back, footing='grass'):
+        """A step at (x, feet y) by a character running away from `back` (-1 or 1)."""
+        if footing not in ('grass', 'hard'):
+            return
+        r = self.random
+        for i in range(3):  # A soft puff of dust trailing the heel.
+            self.particles.append({
+                'kind': 'dust', 'x': x + back * (4 + i * 7), 'y': y + 1, 'floor': y,
+                'vx': back * r.uniform(60, 120) * (1 - i * .2), 'vy': r.uniform(18, 40), 'gravity': 0.0,
+                'size': r.uniform(13, 18) * (1 - i * .12), 'grow': r.uniform(26, 36), 'spin': 0.0, 'angle': 0.0,
+                'age': -i * .025, 'life': r.uniform(.38, .5), 'flip': r.random() < .5})
+        if footing != 'grass':
+            return
+        for _ in range(r.randint(3, 4)):  # Blades flicked up and back.
+            self.particles.append({
+                'kind': r.randrange(self.BITS), 'x': x + back * r.uniform(2, 10), 'y': y + 4, 'floor': y,
+                'vx': back * r.uniform(70, 150), 'vy': r.uniform(150, 240), 'gravity': self.GRAVITY,
+                'size': r.uniform(13, 18), 'grow': 0.0, 'spin': r.uniform(-9, 9), 'angle': r.uniform(0, 6.3),
+                'age': 0.0, 'life': r.uniform(.55, .75), 'flip': r.random() < .5})
+
+    def update(self, dt):
+        dt = max(dt, 0)
+        for p in self.particles:
+            p['age'] += dt
+            if p['age'] <= 0:
+                continue
+            drag = math.exp(-(3.5 if p['kind'] == 'dust' else 1.2) * dt)
+            p['vx'] *= drag
+            p['vy'] = p['vy'] * drag - p['gravity'] * dt
+            p['x'] += p['vx'] * dt
+            p['y'] += p['vy'] * dt
+            p['size'] += p['grow'] * dt
+            p['angle'] += p['spin'] * dt
+            if p['gravity'] and p['vy'] < 0 and p['y'] < p['floor']:
+                p['y'], p['vx'], p['vy'], p['spin'] = p['floor'], 0.0, 0.0, 0.0  # Settled in the grass.
+                p['gravity'] = 0.0
+        self.particles = [p for p in self.particles if p['age'] < p['life']]
+
+    def draw(self, camera_x, camera_y=0, colored=False):
+        for p in self.particles:
+            if p['age'] <= 0:
+                continue
+            t = p['age'] / p['life']
+            x, y = p['x'] - camera_x, p['y'] - camera_y
+            if p['kind'] == 'dust':
+                image = self.dust if colored else self.gray_dust
+                image.opacify(max(0.0, .8 * (1 - t) ** 1.4))
+                image.composite_draw(0, 'h' if p['flip'] else '', x, y + p['size'] * .3, p['size'] * 1.3, p['size'])
+            else:
+                image = (self.bits if colored else self.gray_bits)[p['kind']]
+                image.opacify(max(0.0, min(1.0, (1 - t) * 3)))
+                image.composite_draw(p['angle'], 'h' if p['flip'] else '', x, y, p['size'], p['size'])
+            image.opacify(1.0)
+
+
 def water_surface(pool, x, bottom, top):
     """Height of the surface of `pool` at x around a body from bottom to top,
     or None (no liquid surface there, e.g. inside a falling column)."""

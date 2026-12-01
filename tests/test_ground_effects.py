@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 
 import pico2d
 
-from code.ground_effects import GrassField, LandingDust
+from code.ground_effects import GrassField, KickUp, LandingDust
 from code.illustrated_level import IllustratedLevel
 from code.player import Player
 
@@ -138,6 +138,35 @@ class WaterRippleTests(unittest.TestCase):
         self.assertGreater(self.ripples.image.draw.call_args.args[2], first)
         self.ripples.update(1, self.player, self.level)
         self.assertEqual(self.ripples.rings, [])
+
+
+class KickUpTests(unittest.TestCase):
+    def setUp(self):
+        with patch('pico2d.load_image', side_effect=mock_image):
+            self.kick = KickUp()
+
+    def test_grass_throws_blades_back_and_up_and_hard_ground_only_dust(self):
+        self.kick.spawn(100, 50, -1, 'grass')
+        blades = [p for p in self.kick.particles if p['kind'] != 'dust']
+        self.assertTrue(blades)
+        self.assertTrue(all(p['vx'] < 0 and p['vy'] > 0 for p in blades))  # Behind a character running right.
+        self.kick.particles.clear()
+        self.kick.spawn(100, 50, 1, 'hard')
+        self.assertTrue(self.kick.particles)
+        self.assertTrue(all(p['kind'] == 'dust' for p in self.kick.particles))
+        self.kick.particles.clear()
+        for footing in ('water', None):
+            self.kick.spawn(100, 50, 1, footing)
+        self.assertEqual(self.kick.particles, [])
+
+    def test_blades_settle_on_the_ground_and_everything_fades_away(self):
+        self.kick.spawn(100, 50, -1, 'grass')
+        for _ in range(20):
+            self.kick.update(.03)
+            self.assertTrue(all(p['y'] >= 50 for p in self.kick.particles if p['kind'] != 'dust'))
+        for _ in range(40):
+            self.kick.update(.03)
+        self.assertEqual(self.kick.particles, [])
 
 
 if __name__ == '__main__':

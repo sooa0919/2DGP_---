@@ -29,6 +29,17 @@ def scene_position(camera, level):
     return camera.view_position(*(effect.shake_offset if effect else (0, 0)))
 
 
+def running_step(music, background, player, footing):
+    """A footstep: its sound, and while running, dust and grass kicked up behind."""
+    def step():
+        ground = footing(player)
+        music.play_footstep(ground)
+        kick = getattr(background, 'kick', None)
+        if kick is not None and player.state == 'run' and player.grounded and not player.in_water:
+            kick.spawn(player.x, player.bottom, -player.facing, ground)
+    return step
+
+
 def color_feedback(music, background, player):
     """Sound and light for color leaving or reaching the character."""
     def body():
@@ -159,7 +170,7 @@ def main():
                     player = Player(level)
                     # Steps sound only on grass, and low through water.
                     footing = getattr(level, 'footing', lambda who: 'grass')
-                    player.on_footstep = lambda: music.play_footstep(footing(player))
+                    player.on_footstep = running_step(music, background, player, footing)
                     player.on_jump = lambda: music.play_jump(footing(player))
                     player.on_land = background.dust.spawn
                     level.on_vine = music.play_vine
