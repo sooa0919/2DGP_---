@@ -3,7 +3,8 @@ and the settings cog in the top right corner.
 
 There is no text. The held color's orb glows in its socket, the others wait
 as faint orbs with their 1-3 keycaps, and a refused click shakes the socket
-it is about and, when something needs a color, pops a bubble showing it.
+it is about (blinking the color something needs), and a give that cannot
+work puts a question mark bubble over the character's head.
 """
 import math
 
@@ -30,7 +31,6 @@ class ColorHUD:
         self.orbs = {c: load_smooth_image(str(folder / f'hud_orb_{c}.png')) for c in COLORS}
         self.halos = {c: load_smooth_image(str(folder / f'hud_halo_{c}.png')) for c in COLORS}
         self.keys = {c: load_smooth_image(str(folder / f'hud_key_{i + 1}.png')) for i, c in enumerate(COLORS)}
-        self.bubble_image = load_smooth_image(str(folder / 'hud_bubble.png'))
         self.question_image = load_smooth_image(str(folder / 'hud_question.png'))
         self.reset()
 
@@ -40,7 +40,7 @@ class ColorHUD:
         self.pop_age = self.POP_TIME
         self.refusal_serial = 0
         self.shake = None  # (colors it shakes, age)
-        self.bubble = None  # (color, world point, age)
+        self.needed = None  # (color something asked for, age): its socket blinks.
         self.question = None  # Age of the puzzled bubble over the character's head.
         self.head = None  # World point just above the character's head.
 
@@ -66,7 +66,7 @@ class ColorHUD:
                     self.question = 0.0
                 if kind == 'needs':
                     self.shake = ((color,), 0.0)
-                    self.bubble = (color, point, 0.0)
+                    self.needed = (color, 0.0)
                 elif kind == 'full' and color is not None:
                     self.shake = ((color,), 0.0)
                 else:
@@ -74,9 +74,9 @@ class ColorHUD:
         if self.shake is not None:
             shaken, age = self.shake
             self.shake = (shaken, age + dt) if age + dt < self.SHAKE_TIME else None
-        if self.bubble is not None:
-            color, point, age = self.bubble
-            self.bubble = (color, point, age + dt) if age + dt < self.BUBBLE_TIME else None
+        if self.needed is not None:
+            color, age = self.needed
+            self.needed = (color, age + dt) if age + dt < self.BUBBLE_TIME else None
         if self.question is not None:
             self.question = self.question + dt if self.question + dt < self.BUBBLE_TIME else None
 
@@ -107,10 +107,10 @@ class ColorHUD:
                 size = self.ORB * self.pop(self.pop_age / self.POP_TIME)
                 orb.draw(x, y + 1.5 * math.sin(self.time * 2.4), size, size)
             else:
-                needed = self.bubble is not None and self.bubble[0] == color
+                needed = self.needed is not None and self.needed[0] == color
                 if needed:
                     # Blink the socket of the color something just asked for.
-                    orb.opacify(.25 + .55 * abs(math.sin(self.bubble[2] * 7)))
+                    orb.opacify(.25 + .55 * abs(math.sin(self.needed[1] * 7)))
                     orb.draw(x, y, self.ORB * .85, self.ORB * .85)
                 elif self.held is not None:
                     orb.opacify(.3)
@@ -122,8 +122,6 @@ class ColorHUD:
                 key.opacify(1.0 if color == self.held else .7)
                 key.draw(x + 23, y - 26, self.KEY, self.KEY)
                 key.opacify(1.0)
-        if self.bubble is not None:
-            self.draw_bubble(camera_x, camera_y)
         if self.question is not None and self.head is not None:
             self.draw_question(camera_x, camera_y)
 
@@ -139,22 +137,6 @@ class ColorHUD:
         # A small puzzled tilt back and forth.
         image.rotate_draw(.12 * math.sin(age * 9) * (1 - age / self.BUBBLE_TIME), x, y, w, h)
         image.opacify(1.0)
-
-    def draw_bubble(self, camera_x, camera_y):
-        color, (px, py), age = self.bubble
-        scale = self.pop(age / .25)
-        fade = min(1.0, (self.BUBBLE_TIME - age) / .35)
-        w, h = 44 * scale, 50 * scale
-        x = px - camera_x
-        y = py - camera_y + 34 + 8 * min(1.0, age / .4) + h / 2
-        self.bubble_image.opacify(fade)
-        self.bubble_image.draw(x, y, w, h)
-        self.bubble_image.opacify(1.0)
-        orb = self.orbs[color]
-        orb.opacify(fade)
-        # The bubble's round part sits a little above the image centre.
-        orb.draw(x, y + h * .08, 26 * scale, 26 * scale)
-        orb.opacify(1.0)
 
 
 class SettingsButton:

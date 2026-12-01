@@ -5,8 +5,8 @@
 * hud_orb_<color>: a glossy color orb that sits in a socket.
 * hud_halo_<color>: a soft light around the held orb.
 * hud_key_<n>: small number keycaps for switching colors.
-* hud_bubble: a parchment speech bubble that shows the color something needs.
-* hud_question: the same bubble with a question mark, over a puzzled character.
+* hud_question: a parchment speech bubble with a question mark, over a
+  puzzled character.
 * hud_gear / hud_gear_hover: the settings button, a parchment cog.
 """
 import math
@@ -144,7 +144,6 @@ def main():
         halo(color).save(FOLDER / f'hud_halo_{color}.png')
     for n in '123':
         keycap(n, 40, False).save(FOLDER / f'hud_key_{n}.png')
-    bubble().save(FOLDER / 'hud_bubble.png')
     bubble('?').save(FOLDER / 'hud_question.png')
     gear(False).save(FOLDER / 'hud_gear.png')
     gear(True).save(FOLDER / 'hud_gear_hover.png')

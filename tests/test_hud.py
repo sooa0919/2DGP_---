@@ -23,7 +23,7 @@ class ColorHUDTests(unittest.TestCase):
 
     def frame(self, dt=1 / 60):
         self.hud.update(dt, self.player, self.colors)
-        for image in [self.hud.socket, self.hud.bubble_image, *self.hud.orbs.values(),
+        for image in [self.hud.socket, *self.hud.orbs.values(),
                       *self.hud.halos.values(), *self.hud.keys.values()]:
             image.draw.reset_mock()
         self.hud.draw(0, 0)
@@ -48,19 +48,19 @@ class ColorHUDTests(unittest.TestCase):
         self.hud.orbs['blue'].opacify.assert_any_call(.3)
         self.assertEqual(sum(self.drawn(k) for k in self.hud.keys.values()), 3)
 
-    def test_clicking_something_that_needs_a_color_pops_a_bubble_with_that_color(self):
+    def test_clicking_something_that_needs_a_color_blinks_that_socket_without_a_color_bubble(self):
         lamp = self.level.upper_lamp
         x, y = (lamp.left + lamp.right) / 2, (lamp.bottom + lamp.top) / 2
         self.player.x, self.player.y = x, y
         self.assertFalse(self.colors.interact_at(x, y, self.level, self.player))
         self.assertEqual(self.colors.refusal, ('needs', 'yellow', (x, y)))
         self.frame()
-        self.assertEqual(self.drawn(self.hud.bubble_image), 1)
-        self.assertEqual(self.drawn(self.hud.orbs['yellow']), 2)  # Blinking socket + bubble.
+        self.assertFalse(hasattr(self.hud, 'bubble_image'))
+        self.assertEqual(self.drawn(self.hud.orbs['yellow']), 1)  # Only the blinking socket.
         self.assertEqual(self.hud.shake[0], ('yellow',))
         for _ in range(120):
             self.frame()
-        self.assertIsNone(self.hud.bubble)
+        self.assertIsNone(self.hud.needed)
         self.assertIsNone(self.hud.shake)
 
     def test_switching_with_no_color_shakes_every_socket(self):
@@ -69,7 +69,7 @@ class ColorHUDTests(unittest.TestCase):
         self.assertEqual(self.colors.refusal[0], 'empty')
         self.hud.update(.05, self.player, self.colors)
         self.assertEqual(self.hud.shake[0], ('blue', 'green', 'yellow'))
-        self.assertIsNone(self.hud.bubble)
+        self.assertIsNone(self.hud.needed)
 
 
 
