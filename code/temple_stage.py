@@ -174,7 +174,20 @@ class TempleStage(SpanTerrain, Level):
 
     @property
     def grass_columns(self):
-        return set()  # Stone everywhere: footsteps are 'hard'.
+        return set()  # No grass in the temple.
+
+    def footing(self, player):
+        """Stone underfoot nearly everywhere (floors, galleries, risen pillars,
+        the frozen pool); vine leaves are quiet, water splashes."""
+        under = super().footing(player)
+        if under == 'water':
+            return under
+        if not player.grounded:
+            return 'stone' if under is not None else None
+        leaves = [leaf for vine in self.vines for leaf in vine.grown_leaves()]
+        if any(p.left <= player.x < p.right and abs(player.bottom - p.top) <= 2 for p in leaves):
+            return None
+        return 'stone'
 
     next_level = None  # The end of the game.
 

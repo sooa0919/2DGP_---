@@ -4,7 +4,8 @@ The pack's digital grass steps are bright and clicky. Here each one is
 low-passed to take the edge off, layered with the pack's softer snow step
 for a padded crunch, given a gentle attack and a short fade. Water steps
 are slices of the pack's splashing, pitched down and low-passed so they sit
-low and round. Writes sound/sound/steps/grass_<n>.wav and water_<n>.wav.
+low and round. Stone steps (the temple) are the pack's concrete steps, softened the same
+way. Writes sound/sound/steps/grass_<n>.wav, water_<n>.wav and stone_<n>.wav.
 """
 from pathlib import Path
 import wave
@@ -84,8 +85,17 @@ def water_step(n):
     return normalize(shape(piece, .34, attack=.012, release=.2), .4)
 
 
+def stone_step(n):
+    """A soft-soled step on the temple's stone: the pack's concrete step,
+    its click low-passed away, a touch lower and short."""
+    step = lowpass(load(PACK / f'Footsteps/foley_footstep_concrete_{n}.wav'), 2200)
+    return normalize(shape(repitch(step, .9), .22, attack=.004, release=.12), .45)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
+    for n in range(1, 5):
+        save(OUT / f'stone_{n}.wav', stone_step(n))
     for n in range(1, 5):
         save(OUT / f'grass_{n}.wav', grass_step(n))
     for n in range(3):

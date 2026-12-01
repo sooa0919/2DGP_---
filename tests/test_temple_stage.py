@@ -252,6 +252,18 @@ class TempleTests(unittest.TestCase):
         self.click(mixer)
         self.assertEqual(player.color, 'blue')
 
+    def test_footsteps_sound_like_stone_except_on_vine_leaves_and_in_water(self):
+        level, player = self.level, self.player
+        self.assertEqual(level.footing(player), 'stone')  # The entrance floor.
+        vine = level.vines[0]
+        vine.active, vine.growth = True, 1.0
+        leaf = vine.leaves()[1]
+        player.x, player.y = (leaf.left + leaf.right) / 2, leaf.top + player.FOOT_OFFSET
+        player.grounded = True
+        self.assertIsNone(level.footing(player))
+        player.x, player.y = 2750, 20 + player.FOOT_OFFSET  # In the crypt pool.
+        self.assertEqual(level.footing(player), 'water')
+
     def test_far_ledge_and_galleries_are_out_of_reach_without_their_colors(self):
         level, player = self.level, self.player
         # From the liquid pool's bed the far ledge is too high.

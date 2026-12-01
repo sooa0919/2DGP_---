@@ -146,7 +146,7 @@ class KickUp:
 
     def spawn(self, x, y, back, footing='grass'):
         """A step at (x, feet y) by a character running away from `back` (-1 or 1)."""
-        if footing not in ('grass', 'hard'):
+        if footing not in ('grass', 'hard', 'stone'):
             return
         r = self.random
         for i in range(3):  # A soft puff of dust trailing the heel.
@@ -167,7 +167,7 @@ class KickUp:
     def spawn_jump(self, x, y, footing='grass', back=0):
         """A push-off at (x, feet y): dust bursting out to both sides, blades too on grass.
         `back` (-1, 0 or 1) leans the burst behind a running character."""
-        if footing not in ('grass', 'hard'):
+        if footing not in ('grass', 'hard', 'stone'):
             return
         r = self.random
         for side in (-1, 1):

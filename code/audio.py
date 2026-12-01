@@ -13,6 +13,8 @@ class MusicManager:
     WATER_STEP_PATHS = [ROOT / f'sound/sound/steps/water_{i}.wav' for i in range(1, 4)]
     FOOTSTEP_GAIN = .55
     WATER_STEP_GAIN = .6
+    STONE_STEP_PATHS = [ROOT / f'sound/sound/steps/stone_{i}.wav' for i in range(1, 5)]
+    STONE_STEP_GAIN = .5
     # A soft rush of air as the cape lifts, over a push-off from the grass.
     JUMP_PATH = ROOT / 'sound/sound/ui_sound/400 Sounds Pack/Other/whoosh_1.wav'
     JUMP_GAIN = .3
@@ -56,6 +58,7 @@ class MusicManager:
         self.click_loaded = False
         self.footsteps = None
         self.water_steps = None
+        self.stone_steps = None
         self.last_footstep = -1
         self.jump_sound = None
         self.jump_loaded = False
@@ -118,11 +121,15 @@ class MusicManager:
         return takes
 
     def play_footstep(self, footing='grass'):
-        """A step on `footing`: 'grass' or 'water' make a sound, nothing else does."""
+        """A step on `footing`: 'grass', 'stone' or 'water' make a sound, nothing else does."""
         if footing == 'water':
             if self.water_steps is None:
                 self.water_steps = self._load_takes(self.WATER_STEP_PATHS)
             takes, gain = self.water_steps, self.WATER_STEP_GAIN
+        elif footing == 'stone':
+            if self.stone_steps is None:
+                self.stone_steps = self._load_takes(self.STONE_STEP_PATHS)
+            takes, gain = self.stone_steps, self.STONE_STEP_GAIN
         elif footing == 'grass':
             if self.footsteps is None:
                 self.footsteps = self._load_takes(self.FOOTSTEP_PATHS)
@@ -266,12 +273,14 @@ class MusicManager:
             track.set_volume(round(self.music_level * self.GAINS[self.current] * 128 / 100))
 
     def close(self):
-        if (self.click_sound is not None or self.footsteps or self.water_steps or self.jump_sound is not None
+        if (self.click_sound is not None or self.footsteps or self.water_steps or self.stone_steps
+                or self.jump_sound is not None
                 or any(self.color_sounds.values()) or any(self.machine_sounds.values()) or any(self.ambience_sounds.values())):
             pico2d.Mix_HaltChannel(-1)
             self.click_sound = None
             self.footsteps = None
             self.water_steps = None
+            self.stone_steps = None
             self.jump_sound = None
             self.color_sounds = {}
             self.machine_sounds = {}
