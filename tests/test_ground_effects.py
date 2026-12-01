@@ -159,6 +159,18 @@ class KickUpTests(unittest.TestCase):
             self.kick.spawn(100, 50, 1, footing)
         self.assertEqual(self.kick.particles, [])
 
+    def test_jump_bursts_dust_to_both_sides(self):
+        self.kick.spawn_jump(100, 50, 'hard')
+        dust = self.kick.particles
+        self.assertTrue(any(p['vx'] < 0 for p in dust) and any(p['vx'] > 0 for p in dust))
+        self.assertTrue(all(p['kind'] == 'dust' for p in dust))
+        self.kick.particles.clear()
+        self.kick.spawn_jump(100, 50, 'grass', back=-1)
+        self.assertTrue(any(p['kind'] != 'dust' for p in self.kick.particles))
+        self.kick.particles.clear()
+        self.kick.spawn_jump(100, 50, 'water')
+        self.assertEqual(self.kick.particles, [])
+
     def test_blades_settle_on_the_ground_and_everything_fades_away(self):
         self.kick.spawn(100, 50, -1, 'grass')
         for _ in range(20):

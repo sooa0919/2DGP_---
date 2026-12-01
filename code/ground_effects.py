@@ -161,6 +161,31 @@ class KickUp:
                 'size': r.uniform(13, 18), 'grow': 0.0, 'spin': r.uniform(-9, 9), 'angle': r.uniform(0, 6.3),
                 'age': 0.0, 'life': r.uniform(.55, .75), 'flip': r.random() < .5})
 
+    def spawn_jump(self, x, y, footing='grass', back=0):
+        """A push-off at (x, feet y): dust bursting out to both sides, blades too on grass.
+        `back` (-1, 0 or 1) leans the burst behind a running character."""
+        if footing not in ('grass', 'hard'):
+            return
+        r = self.random
+        for side in (-1, 1):
+            lean = 1.35 if side == back else (.7 if back else 1.0)
+            for i in range(3):
+                self.particles.append({
+                    'kind': 'dust', 'x': x + side * (6 + i * 7), 'y': y + 1, 'floor': y,
+                    'vx': side * r.uniform(90, 160) * (1 - i * .18) * lean, 'vy': r.uniform(14, 34),
+                    'gravity': 0.0, 'size': r.uniform(14, 19) * (1 - i * .1), 'grow': r.uniform(28, 40),
+                    'spin': 0.0, 'angle': 0.0, 'age': -i * .025, 'life': r.uniform(.4, .52),
+                    'flip': r.random() < .5})
+        if footing != 'grass':
+            return
+        for _ in range(r.randint(3, 5)):
+            side = back if back and r.random() < .7 else r.choice((-1, 1))
+            self.particles.append({
+                'kind': r.randrange(self.BITS), 'x': x + side * r.uniform(2, 10), 'y': y + 4, 'floor': y,
+                'vx': side * r.uniform(50, 120), 'vy': r.uniform(160, 250), 'gravity': self.GRAVITY,
+                'size': r.uniform(13, 18), 'grow': 0.0, 'spin': r.uniform(-9, 9), 'angle': r.uniform(0, 6.3),
+                'age': 0.0, 'life': r.uniform(.55, .75), 'flip': r.random() < .5})
+
     def update(self, dt):
         dt = max(dt, 0)
         for p in self.particles:

@@ -40,6 +40,18 @@ def running_step(music, background, player, footing):
     return step
 
 
+def jump_push(music, background, player, footing):
+    """A jump: its sound, and dust (and grass on grass) bursting from the feet."""
+    def jump():
+        ground = footing(player)
+        music.play_jump(ground)
+        kick = getattr(background, 'kick', None)
+        if kick is not None and not player.in_water:
+            back = -player.facing if player.state == 'run' else 0
+            kick.spawn_jump(player.x, player.bottom, ground, back)
+    return jump
+
+
 def color_feedback(music, background, player):
     """Sound and light for color leaving or reaching the character."""
     def body():
@@ -171,7 +183,7 @@ def main():
                     # Steps sound only on grass, and low through water.
                     footing = getattr(level, 'footing', lambda who: 'grass')
                     player.on_footstep = running_step(music, background, player, footing)
-                    player.on_jump = lambda: music.play_jump(footing(player))
+                    player.on_jump = jump_push(music, background, player, footing)
                     player.on_land = background.dust.spawn
                     level.on_vine = music.play_vine
                     player.enter_level(level)
