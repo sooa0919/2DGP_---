@@ -1,7 +1,8 @@
 """Illustrated climbing vines for stage one, replacing the temporary bars.
 
 Each vine gets a full-grown stem (two strands twisting around each other,
-with tendrils and small leaves), drawn to its exact height. Leaf pads mark
+with tendrils, thin side runners and many small leaves), drawn to its exact
+height; its upper reach turns a warm, sunlit yellow. Leaf pads mark
 the one-way platforms, and a curled bud is the dormant sprout and the
 growing tip. Every image has a gray copy for the colorless world.
 """
@@ -111,6 +112,55 @@ def strand(points, width, size):
     return m
 
 
+SUN = (236, 214, 92)  # The warm light the vine's upper reach turns toward.
+
+
+def sunlit(image, strength=.7, start=.12):
+    """Blend the upper part toward a warm yellow, fading out lower down:
+    the vine's young growth catching the light."""
+    import numpy as np
+    a = np.asarray(image, dtype=float).copy()
+    h = a.shape[0]
+    t = np.clip((1 - np.arange(h) / h - start) / (1 - start), 0, 1) ** 1.4 * strength
+    t = t[:, None, None]
+    rgb = a[..., :3]
+    # Ink stays ink: only lighter pixels take the light.
+    light = np.clip((rgb.mean(axis=2, keepdims=True) - 50) / 60, 0, 1)
+    a[..., :3] = rgb * (1 - t * light) + np.array(SUN, float) * t * light
+    return Image.fromarray(a.astype('uint8'), 'RGBA')
+
+
+def runner(image, size, start, side, length, rng, palette=None, width=2.2):
+    """A thin side runner off the stem: it arcs outward and up, ends in a
+    curl and carries a few tiny leaves."""
+    x0, y0 = start
+    points = []
+    steps = 14
+    for j in range(steps + 1):
+        u = j / steps
+        points.append((x0 + side * length * u, y0 - length * .55 * u + length * .25 * math.sin(math.pi * u)))
+    stem_color = (palette or (STEM, LEAF_LIGHT, STEM_DARK))[2]
+    m = strand(points, width, size)
+    # An open spiral at its tip, thinner than the runner.
+    tx, ty = points[-1]
+    px0, py0 = points[-2]
+    heading = math.atan2(ty - py0, tx - px0)
+    curl, x, y, ang = [(tx, ty)], tx, ty, heading
+    for j in range(16):
+        ang -= side * .32  # Turning upward and back toward the stem.
+        step = 2.2 * (1 - j / 20)
+        x, y = x + math.cos(ang) * step, y + math.sin(ang) * step
+        curl.append((x, y))
+    m = ImageChops.lighter(m, strand(curl, width * .7, size))
+    paint(image, stem_color, m)
+    paint(image, INK, ring(m), 200)
+    for u in (.35, .7) if length > 22 else (.5,):
+        px, py = points[int(u * steps)]
+        lean = side if rng.random() < .6 else -side
+        draw_leaf(image, size, (px, py), (px + lean * rng.uniform(7, 10), py - rng.uniform(5, 9)),
+                  rng.uniform(2.4, 3.2), curl=lean, vein=False, palette=palette)
+
+
 def make_stem(height, seed):
     """Full-grown stem; image bottom is BELOW px under the vine's bottom."""
     rng = random.Random(seed)
@@ -143,7 +193,23 @@ def make_stem(height, seed):
         else:
             draw_leaf(image, size, (x, y), (x + side * rng.uniform(15, 20), y - rng.uniform(6, 11)),
                       rng.uniform(4, 5.5), curl=side * 1.5)
-    return image.resize(size, Image.Resampling.LANCZOS)
+    # Thin side runners winding off the stem, and more small leaves between.
+    for k in range(int(height / 58)):
+        y = size[1] - BELOW - 52 - k * 58 - rng.uniform(-10, 10)
+        if y < 30:
+            break
+        side = -1 if k % 2 else 1
+        runner(image, size, (cx + side * 4, y), side, rng.uniform(22, 38), rng)
+    for k in range(int(height / 23)):
+        y = size[1] - BELOW - 14 - k * 23 - rng.uniform(-5, 5)
+        if y < 10:
+            break
+        side = rng.choice((-1, 1))
+        x = cx + side * rng.uniform(3, 8)
+        draw_leaf(image, size, (x, y), (x + side * rng.uniform(8, 12), y - rng.uniform(4, 8)),
+                  rng.uniform(2.6, 3.6), curl=side, vein=False)
+    image = image.resize(size, Image.Resampling.LANCZOS)
+    return sunlit(image)
 
 
 def make_pad():
@@ -206,7 +272,15 @@ def make_lift_stem(height, seed):
         side = 1 if k % 2 else -1
         draw_leaf(image, size, (cx + side * 7, y), (cx + side * rng.uniform(17, 21), y - rng.uniform(8, 12)),
                   rng.uniform(3.5, 4.5), curl=side * 1.2, palette=LIFT_PALETTE)
-    return image.resize(size, Image.Resampling.LANCZOS)
+    # Short runners with tiny leaves, kept inside the narrow image.
+    for k in range(int(height / 64)):
+        y = size[1] - BELOW - 70 - k * 64 - rng.uniform(-8, 8)
+        if y < 30:
+            break
+        side = 1 if k % 2 == 0 else -1
+        runner(image, size, (cx + side * 6, y), side, rng.uniform(16, 24), rng, LIFT_PALETTE, width=2.4)
+    image = image.resize(size, Image.Resampling.LANCZOS)
+    return sunlit(image, strength=.6)
 
 
 def make_crown():
