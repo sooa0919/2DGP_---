@@ -72,8 +72,38 @@ class ColorHUDTests(unittest.TestCase):
         self.assertIsNone(self.hud.bubble)
 
 
-if __name__ == '__main__':
-    unittest.main()
+
+    def click_lamp(self, color):
+        lamp = self.level.upper_lamp
+        x, y = (lamp.left + lamp.right) / 2, (lamp.bottom + lamp.top) / 2
+        self.player.x, self.player.y = x, y
+        self.player.color = color
+        self.hud.update(1 / 60, self.player, self.colors)
+        self.assertFalse(self.colors.interact_at(x, y, self.level, self.player))
+        self.frame()
+
+    def test_giving_a_wrong_color_puts_a_question_bubble_over_the_head(self):
+        self.click_lamp('green')
+        self.assertEqual(self.drawn(self.hud.question_image), 0)  # rotate_draw instead.
+        self.hud.question_image.rotate_draw.assert_called()
+        x, y = self.hud.question_image.rotate_draw.call_args.args[1:3]
+        self.assertAlmostEqual(x, self.player.x + 18, delta=1)
+        self.assertGreater(y, self.player.top)
+        for _ in range(120):
+            self.frame()
+        self.assertIsNone(self.hud.question)
+
+    def test_giving_to_something_that_already_holds_a_color_puzzles_too(self):
+        lamp = self.level.upper_lamp
+        lamp.active = True
+        self.click_lamp('green')
+        self.assertEqual(self.colors.refusal[0], 'full')
+        self.assertIsNotNone(self.hud.question)
+
+    def test_clicking_with_empty_hands_is_not_a_give_and_asks_nothing(self):
+        self.click_lamp(None)
+        self.assertIsNone(self.hud.question)
+        self.hud.question_image.rotate_draw.assert_not_called()
 
 
 class HUDLayoutTests(unittest.TestCase):
@@ -85,3 +115,7 @@ class HUDLayoutTests(unittest.TestCase):
         self.assertAlmostEqual(xs[1], SCREEN_WIDTH / 2)
         self.assertAlmostEqual(xs[0] + xs[2], SCREEN_WIDTH)
         self.assertGreater(hud.socket_center(0)[1], SCREEN_HEIGHT - 80)
+
+
+if __name__ == '__main__':
+    unittest.main()

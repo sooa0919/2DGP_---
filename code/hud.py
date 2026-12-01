@@ -31,6 +31,7 @@ class ColorHUD:
         self.halos = {c: load_smooth_image(str(folder / f'hud_halo_{c}.png')) for c in COLORS}
         self.keys = {c: load_smooth_image(str(folder / f'hud_key_{i + 1}.png')) for i, c in enumerate(COLORS)}
         self.bubble_image = load_smooth_image(str(folder / 'hud_bubble.png'))
+        self.question_image = load_smooth_image(str(folder / 'hud_question.png'))
         self.reset()
 
     def reset(self):
@@ -40,6 +41,8 @@ class ColorHUD:
         self.refusal_serial = 0
         self.shake = None  # (colors it shakes, age)
         self.bubble = None  # (color, world point, age)
+        self.question = None  # Age of the puzzled bubble over the character's head.
+        self.head = None  # World point just above the character's head.
 
     def socket_center(self, index):
         # Centred along the top of the screen.
@@ -48,6 +51,7 @@ class ColorHUD:
     def update(self, dt, player, colors):
         self.time += dt
         self.pop_age += dt
+        self.head = (player.x, player.top)
         if player.color != self.held:
             self.held = player.color
             self.pop_age = 0.0
@@ -56,6 +60,10 @@ class ColorHUD:
             self.refusal_serial = serial
             if colors.refusal is not None:
                 kind, color, point = colors.refusal
+                if kind in ('needs', 'full') and player.color is not None:
+                    # Tried to give a color that does not fit, or to something
+                    # that already holds one: the character is puzzled.
+                    self.question = 0.0
                 if kind == 'needs':
                     self.shake = ((color,), 0.0)
                     self.bubble = (color, point, 0.0)
@@ -69,6 +77,8 @@ class ColorHUD:
         if self.bubble is not None:
             color, point, age = self.bubble
             self.bubble = (color, point, age + dt) if age + dt < self.BUBBLE_TIME else None
+        if self.question is not None:
+            self.question = self.question + dt if self.question + dt < self.BUBBLE_TIME else None
 
     @staticmethod
     def pop(t):
@@ -114,6 +124,21 @@ class ColorHUD:
                 key.opacify(1.0)
         if self.bubble is not None:
             self.draw_bubble(camera_x, camera_y)
+        if self.question is not None and self.head is not None:
+            self.draw_question(camera_x, camera_y)
+
+    def draw_question(self, camera_x, camera_y):
+        age = self.question
+        scale = self.pop(age / .25)
+        fade = min(1.0, (self.BUBBLE_TIME - age) / .35)
+        w, h = 46 * scale, 52 * scale
+        x = self.head[0] - camera_x + 18
+        y = self.head[1] - camera_y - 2 + 6 * min(1.0, age / .4) + h / 2
+        image = self.question_image
+        image.opacify(fade)
+        # A small puzzled tilt back and forth.
+        image.rotate_draw(.12 * math.sin(age * 9) * (1 - age / self.BUBBLE_TIME), x, y, w, h)
+        image.opacify(1.0)
 
     def draw_bubble(self, camera_x, camera_y):
         color, (px, py), age = self.bubble

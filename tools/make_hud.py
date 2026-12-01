@@ -6,16 +6,17 @@
 * hud_halo_<color>: a soft light around the held orb.
 * hud_key_<n>: small number keycaps for switching colors.
 * hud_bubble: a parchment speech bubble that shows the color something needs.
+* hud_question: the same bubble with a question mark, over a puzzled character.
 * hud_gear / hud_gear_hover: the settings button, a parchment cog.
 """
 import math
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from make_ui_icons import (FOLDER, SS, INK, FACE, FACE_LIGHT, SIDE, SIDE_DARK, LEAF, LEAF_DARK, LEAF_LIGHT, GLOW,
+from make_ui_icons import (FOLDER, FONT, SS, INK, FACE, FACE_LIGHT, SIDE, SIDE_DARK, LEAF, LEAF_DARK, LEAF_LIGHT, GLOW,
                            mask, paint, ring, finish, keycap, leaf_outline)
 
 ORB_COLORS = {'blue': ((92, 186, 255), (190, 232, 255), (40, 112, 190)),
@@ -85,8 +86,9 @@ def halo(color):
     return finish(image, size)
 
 
-def bubble():
-    """A parchment bubble with a tail pointing down at what was clicked."""
+def bubble(mark=None):
+    """A parchment bubble with a tail pointing down at what was clicked, or
+    with an inked `mark` (the character's puzzled question mark)."""
     size = (56, 64)
     image = Image.new('RGBA', (size[0] * SS, size[1] * SS), (0, 0, 0, 0))
     shape = mask(size)
@@ -98,6 +100,9 @@ def bubble():
     paint(image, SIDE, ImageChops.subtract(shape, ImageChops.offset(shape, -2 * SS, -3 * SS)), 200)
     paint(image, FACE_LIGHT, ImageChops.subtract(shape, ImageChops.offset(shape, 2 * SS, 2 * SS)), 230)
     paint(image, INK, ring(shape, SS // 2 + 1))
+    if mark:
+        font = ImageFont.truetype(str(FONT), 36 * SS)
+        ImageDraw.Draw(image).text((28 * SS, 28 * SS), mark, font=font, fill=INK + (255,), anchor='mm')
     return finish(image, size)
 
 
@@ -140,6 +145,7 @@ def main():
     for n in '123':
         keycap(n, 40, False).save(FOLDER / f'hud_key_{n}.png')
     bubble().save(FOLDER / 'hud_bubble.png')
+    bubble('?').save(FOLDER / 'hud_question.png')
     gear(False).save(FOLDER / 'hud_gear.png')
     gear(True).save(FOLDER / 'hud_gear_hover.png')
 
