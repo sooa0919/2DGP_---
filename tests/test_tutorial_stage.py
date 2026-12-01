@@ -138,7 +138,44 @@ class TutorialStageTests(unittest.TestCase):
         # Without the lamp, the light platforms are not there.
         self.assertFalse(any(p in self.level.collision_platforms() for p in self.level.light_slabs))
         self.level.lamp.active = True
+        for _ in range(60):
+            self.level.update(.05, self.player)
+        self.assertEqual(len(self.level.light_slabs), 3)
         self.assertTrue(all(p in self.level.collision_platforms() for p in self.level.light_slabs))
+
+    def test_lit_lamp_raises_the_pillars_one_after_another_with_dust_and_sound(self):
+        from code.tutorial_stage import LIGHT_PILLARS, PIT_FLOOR
+        level = self.level
+        self.player.x, self.player.y = 2180, 180 + Player.DRAW_SIZE / 2
+        self.assertTrue(all(pillar.top < PIT_FLOOR + 30 for pillar in level.pillars))  # Waiting in the floor.
+        level.lamp.active = True
+        level.update(.2, self.player)
+        self.assertEqual(level.moving, {'pillar'})
+        self.assertTrue(level.dust_events)
+        self.assertGreater(level.pillars[0].top, level.pillars[1].top)  # The first leads.
+        for _ in range(60):
+            level.update(.05, self.player)
+        self.assertEqual([p.top for p in level.pillars], [top for _, top, _ in LIGHT_PILLARS])
+        self.assertEqual(level.moving, set())
+        # Taking the yellow back lowers them into the floor again.
+        level.lamp.active = False
+        for _ in range(60):
+            level.update(.05, self.player)
+        self.assertEqual(level.light_slabs, [])
+
+    def test_a_rising_pillar_lifts_a_character_standing_on_it(self):
+        level = self.level
+        level.lamp.active = True
+        for _ in range(12):
+            level.update(.05, self.player)
+        pillar = level.pillars[0]
+        self.player.x = (pillar.left + pillar.right) / 2
+        self.player.y = pillar.top + self.player.FOOT_OFFSET
+        self.player.velocity_y = 0
+        self.player.grounded = True
+        level.update(.1, self.player)
+        self.assertAlmostEqual(self.player.bottom, pillar.top)
+        self.assertTrue(self.player.grounded)
 
     def test_reset_brings_back_the_liquid_pool_and_full_sources(self):
         self.level.pool.has_blue = False

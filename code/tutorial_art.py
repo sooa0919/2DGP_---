@@ -45,8 +45,10 @@ class TutorialArt(StageArt):
         # The pool in its groove: looping while blue, still and gray without it.
         self.pool_frames = [load_smooth_image(str(folder / f'pool_{f}.png')) for f in range(self.POOL_FRAMES)]
         self.pool_gray = load_smooth_image(str(folder / 'pool_gray.png'))
-        self.light_on = load_smooth_image(str(folder / 'light_on.png'))
-        self.light_off = load_smooth_image(str(folder / 'light_off.png'))
+        # Mossy stone pillars that rise in the light pit, their gems lit by yellow.
+        self.pillars = [pair(folder, f'pillar_{i}') for i in range(len(T.LIGHT_PILLARS))]
+        self.pillar_gem = load_smooth_image(str(folder / 'pillar_gem.png'))
+        self.pillar_glow = load_smooth_image(str(folder / 'pillar_glow.png'))
         self.sprout = self.load_sprouts()
         # Vine pieces shared with stage one; only the stem is this stage's.
         self.vine_mote = pico2d.load_image(str(stage1 / 'vine_mote.png'))
@@ -102,17 +104,37 @@ class TutorialArt(StageArt):
         l, b, r, t = T.LEAF_ART
         self.place(self.leaf[self.colored], (l + dx, b + dy, r + dx, t + dy), camera_x, camera_y)
         self.place(self.lamp[level.lamp.active or self.colored], T.LAMP, camera_x, camera_y)
-        for slab in level.light_slabs:
-            image = self.light_on if level.lamp.active else self.light_off
-            pad = 18
-            self.place(image, (slab.left - pad, slab.bottom - pad, slab.right + pad, slab.top + pad),
-                       camera_x, camera_y)
+        self.draw_pillars(camera_x, camera_y)
         self.place(self.gate[self.colored], T.GATE, camera_x, camera_y)
         self.gate_glow.opacify(.75 + .2 * math.sin(self.time * 2.2))
         self.place(self.gate_glow, T.GATE, camera_x, camera_y)
         self.gate_glow.opacify(1.0)
         self.draw_sprouts(camera_x, camera_y)
         self.draw_vines(camera_x, camera_y)
+
+    PILLAR_PAD, PILLAR_H = 10, 300  # As drawn by tools/make_tutorial_stage.py.
+    GEM_Y = 17
+
+    def draw_pillars(self, camera_x, camera_y):
+        """Behind the terrain, so the pit floor hides each pillar's foot."""
+        level = self.level
+        pad = self.PILLAR_PAD
+        for pillar, images in zip(level.pillars, self.pillars):
+            top = pillar.top
+            self.place(images[self.colored], (pillar.left - pad, top - self.PILLAR_H, pillar.right + pad, top + pad),
+                       camera_x, camera_y)
+            lit = max(0.0, min(1.0, pillar.progress * 1.5)) if level.lamp.active else pillar.progress
+            if lit <= 0:
+                continue
+            gx, gy = (pillar.left + pillar.right) / 2, top - self.GEM_Y
+            pulse = .8 + .2 * math.sin(self.time * 2.6 + pillar.left * .01)
+            self.pillar_glow.opacify(lit * pulse)
+            size = 170 * (.85 + .15 * pulse)
+            self.place(self.pillar_glow, (gx - size / 2, gy - size / 2, gx + size / 2, gy + size / 2), camera_x, camera_y)
+            self.pillar_glow.opacify(1.0)
+            self.pillar_gem.opacify(lit)
+            self.place(self.pillar_gem, (gx - 14, gy - 14, gx + 14, gy + 14), camera_x, camera_y)
+            self.pillar_gem.opacify(1.0)
 
     def draw_water(self, camera_x, camera_y):
         level = self.level

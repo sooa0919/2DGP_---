@@ -7,7 +7,8 @@ Writes image/background/tutorial/:
   stumps, cut from its object layer and set on this ground.
 * pool_<f>.png, pool_gray.png: the pool in its groove, like stage one's
   basin; looping while blue, still and gray without it.
-* light_on.png, light_off.png: a light platform, lit and waiting.
+* pillar_<i>.png / pillar_<i>_gray.png, pillar_gem.png, pillar_glow.png: the
+  mossy stone pillars that rise in the light pit, and their lit gem.
 * sprout_green_<f>.png: stage one's blue sprout, with a green orb.
 * gate.png, gate_gray.png, gate_glow.png: the exit arch and its light.
 * vine_stem.png / vine_stem_gray.png: the climbing vine at this stage's height.
@@ -329,29 +330,125 @@ def pool_frame(frame):
     return layer.resize((w, h), Image.LANCZOS)
 
 
-def light_slab(lit):
-    w, h = 95, 14
-    pad = 18
-    W, H = (w + pad * 2) * SS, (h + pad * 2) * SS
+PILLAR_W, PILLAR_H, PILLAR_PAD = 96, 300, 10  # The art reaches PAD past each side and the top.
+GEM_Y = 17  # The gem's centre, below the pillar's top.
+STONE = (150, 152, 140)
+MOSS, MOSS_LIGHT, MOSS_SHADE = (118, 150, 74), (156, 184, 96), (78, 104, 52)
+
+
+def stone_pillar(seed):
+    """A mossy stone pillar: a chipped capstone with a gem socket, set on
+    stacked blocks, moss on top dripping down its sides. Its foot is hidden
+    in the pit floor."""
+    rng = random.Random(seed)
+    w, h, pad = PILLAR_W, PILLAR_H, PILLAR_PAD
+    W, H = (w + 2 * pad) * SS, (h + pad) * SS
     image = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-    m = Image.new('L', (W, H), 0)
-    ImageDraw.Draw(m).rounded_rectangle([pad * SS, pad * SS, (pad + w) * SS, (pad + h) * SS], radius=6 * SS, fill=255)
-    if lit:
-        paint(image, (255, 220, 110), m.filter(ImageFilter.MaxFilter(9 * SS + 1)).filter(ImageFilter.GaussianBlur(6 * SS)), 200)
-        paint(image, (255, 214, 92), m)
-        paint(image, (255, 246, 200), ImageChops.subtract(m, ImageChops.offset(m, 0, 4 * SS)), 240)
-        paint(image, (220, 160, 40), ImageChops.subtract(m, ImageChops.offset(m, 0, -3 * SS)), 200)
-        paint(image, INK, outline(m, round(1.2 * SS)))
-    else:
-        # A faint dashed outline: something could be here.
-        ring = outline(m, round(1.2 * SS))
-        dashes = Image.new('L', (W, H), 0)
-        d = ImageDraw.Draw(dashes)
-        for x in range(0, W, 14 * SS):
-            d.rectangle([x, 0, x + 8 * SS, H], fill=255)
-        paint(image, (235, 230, 205), ImageChops.multiply(ring, dashes), 190)
-        paint(image, (235, 230, 205), m, 28)
-    return image.resize((w + pad * 2, h + pad * 2), Image.LANCZOS)
+    d = ImageDraw.Draw(image)
+
+    def P(x, dy):  # x from the pillar's left, dy down from its top.
+        return (pad + x) * SS, (pad + dy) * SS
+
+    def shade(c, k):
+        return tuple(max(0, min(255, int(v + k))) for v in c)
+
+    def block(pts, k):
+        d.polygon([P(*q) for q in pts], fill=shade(STONE, k) + (255,), outline=INK + (255,))
+        d.line([P(*pts[0]), P(*pts[1])], fill=shade(STONE, k + 45) + (255,), width=SS)
+
+    # Shaft: courses of blocks, darker further down.
+    dy = 30
+    while dy < h:
+        bottom = min(h + 4, dy + rng.uniform(40, 60))
+        k = -12 - 30 * dy / h
+        if rng.random() < .55:
+            cut = rng.uniform(32, 64)
+            block([(6, dy), (cut, dy), (cut, bottom), (6, bottom)], k + rng.randint(-8, 6))
+            block([(cut, dy), (w - 6, dy), (w - 6, bottom), (cut, bottom)], k + rng.randint(-8, 6))
+        else:
+            block([(6, dy), (w - 6, dy), (w - 6, bottom), (6, bottom)], k + rng.randint(-8, 6))
+        for _ in range(2):  # A crack or two.
+            cx, cy = rng.uniform(16, w - 16), rng.uniform(dy + 8, bottom - 8)
+            d.line([P(cx, cy), P(cx + rng.uniform(-6, 6), cy + rng.uniform(6, 12))], fill=INK + (150,), width=SS)
+        dy = bottom
+    # Capstone: a little wider, with chipped corners.
+    cap = [(-2, 4), (4, 0), (w - 5, 0), (w + 2, 5), (w + 1, 30), (-1, 30)]
+    block(cap, 4)
+    d.line([P(2, 26), P(w - 2, 26)], fill=shade(STONE, -40) + (200,), width=SS)
+    # The gem's socket in the middle of the capstone, with a dull gem in it.
+    gx = w / 2
+    d.ellipse([*P(gx - 11, GEM_Y - 10), *P(gx + 11, GEM_Y + 10)], fill=shade(STONE, -55) + (255,), outline=INK + (255,))
+    d.polygon([P(gx, GEM_Y - 8), P(gx + 7, GEM_Y), P(gx, GEM_Y + 8), P(gx - 7, GEM_Y)],
+              fill=(168, 160, 122, 255), outline=INK + (255,))
+    # Moss: a cushion along the top, dripping down the sides.
+    moss = Image.new('L', (W, H), 0)
+    md = ImageDraw.Draw(moss)
+    x = -4
+    while x < w + 4:
+        r = rng.uniform(5, 9)
+        md.ellipse([*P(x - r, -r * .7), *P(x + r, r * .9)], fill=255)
+        x += r * 1.1
+    for side in (0, w):
+        for _ in range(rng.randint(2, 4)):
+            length = rng.uniform(14, 46)
+            x = side + rng.uniform(-3, 8) * (1 if side == 0 else -1)
+            for t in range(0, int(length), 4):
+                r = 4.5 * (1 - t / length) + 1.5
+                md.ellipse([*P(x - r, t - r), *P(x + r, t + r)], fill=255)
+    for _ in range(3):  # A few patches on the shaft.
+        cx, cy = rng.choice((rng.uniform(6, 22), rng.uniform(w - 22, w - 6))), rng.uniform(40, 120)
+        r = rng.uniform(4, 7)
+        md.ellipse([*P(cx - r, cy - r * .7), *P(cx + r, cy + r * .7)], fill=255)
+    # Keep the gem clear of moss.
+    md.ellipse([*P(gx - 13, GEM_Y - 12), *P(gx + 13, GEM_Y + 12)], fill=0)
+    paint(image, MOSS, moss)
+    lit_moss = ImageChops.subtract(moss, ImageChops.offset(moss, 0, 3 * SS))
+    paint(image, MOSS_LIGHT, lit_moss, 230)
+    paint(image, MOSS_SHADE, ImageChops.subtract(moss, ImageChops.offset(moss, 0, -3 * SS)), 200)
+    paint(image, INK, outline(moss, round(1.1 * SS)), 230)
+    for _ in range(26):  # Speckled texture.
+        cx, cy = rng.uniform(-2, w + 2), rng.uniform(-4, 6)
+        d.point(P(cx, cy), fill=MOSS_SHADE + (255,))
+    return image.resize((w + 2 * pad, h + pad), Image.LANCZOS)
+
+
+def pillar_gem():
+    """The gem lit yellow, and the light it casts."""
+    s = 28
+    W = s * SS
+    gem = Image.new('RGBA', (W, W), (0, 0, 0, 0))
+    d = ImageDraw.Draw(gem)
+    c = W / 2
+
+    def Q(x, y):
+        return c + x * SS, c + y * SS
+
+    d.polygon([Q(0, -9), Q(8, 0), Q(0, 9), Q(-8, 0)], fill=(255, 214, 92, 255), outline=INK + (255,))
+    d.polygon([Q(0, -9), Q(8, 0), Q(0, 0)], fill=(255, 240, 170, 255))
+    d.polygon([Q(0, 9), Q(-8, 0), Q(0, 0)], fill=(230, 170, 50, 255))
+    d.line([Q(0, -9), Q(8, 0), Q(0, 9), Q(-8, 0), Q(0, -9)], fill=INK + (255,), width=SS)
+    d.ellipse([*Q(-3.5, -5.5), *Q(-1, -3)], fill=(255, 255, 240, 255))
+    gem = gem.resize((s, s), Image.LANCZOS)
+    g = 150
+    yy, xx = np.mgrid[0:g, 0:g]
+    r = np.hypot(xx - g / 2, (yy - g / 2) * 1.25) / (g / 2)
+    alpha = np.clip(np.clip(1 - r, 0, 1) ** 1.6 * 230 + np.clip(1 - r * 3.2, 0, 1) ** 1.2 * 120, 0, 255)
+    glow = np.zeros((g, g, 4), np.uint8)
+    glow[..., :3] = (255, 222, 110)
+    glow[..., 3] = alpha.astype(np.uint8)
+    return gem, Image.fromarray(glow, 'RGBA')
+
+
+def pillars():
+    for i in range(len(T.LIGHT_PILLARS)):
+        image = stone_pillar(11 + i)
+        image.save(OUT / f'pillar_{i}.png')
+        gray(image).save(OUT / f'pillar_{i}_gray.png')
+    gem, glow = pillar_gem()
+    gem.save(OUT / 'pillar_gem.png')
+    glow.save(OUT / 'pillar_glow.png')
+    for name in ('light_on.png', 'light_off.png'):
+        (OUT / name).unlink(missing_ok=True)
 
 
 def green_sprouts():
@@ -441,8 +538,7 @@ def main():
         frame.save(OUT / f'pool_{f}.png')
         if f == 0:
             gray(frame).save(OUT / 'pool_gray.png')  # Still, and gray, without blue.
-    light_slab(True).save(OUT / 'light_on.png')
-    light_slab(False).save(OUT / 'light_off.png')
+    pillars()
     green_sprouts()
     gate()
     vine_stem()

@@ -6,7 +6,7 @@ previews/, not copied exactly):
 1. Controls: walk, jump up two steps, drop through a leaf mat with S.
 2. Blue: take blue from a pool so it freezes into a bridge.
 3. Switching: holding blue, a lamp asks for yellow; press 3 to switch.
-4. Yellow: the lit lamp brings out light platforms over a pit.
+4. Yellow: the lit lamp raises mossy stone pillars out of a pit.
 5. Green: take green from a sprout, grow a vine and climb to the exit gate.
 
 The ground is one soft outline with rounded edges (traced from the red
@@ -57,8 +57,13 @@ LEAF_ART = (1510, 143, 1705, 218)
 
 POOL_LEVEL = 70  # The pool fills the groove up to here, like stage one's basin.
 POOL_SPAN = (1340, 1712)  # Columns the groove lies in.
-LAMP = (2130, 180, 2240, 300)  # Stage one's upper lamp sprite, on the ledge.
-LIGHT_SLABS = ((2450, 211, 2545, 225), (2600, 246, 2695, 260), (2750, 281, 2840, 295))
+# Stage one's upper lamp sprite, its stem's foot (18px above the sprite's
+# lower edge) tucked into the ledge's grass at 180.
+LAMP = (2130, 164, 2240, 284)
+# Tops of the mossy stone pillars that rise out of the light pit's floor
+# when the lamp is lit (left, top, right).
+LIGHT_PILLARS = ((2450, 225, 2545), (2600, 260, 2695), (2750, 295, 2840))
+PIT_FLOOR = 24
 SPROUT = (2990, 334)  # Orb centre of the green sprout.
 VINE = (3330, GREEN_LEDGE[1], 3400, HIGH_LEDGE[1])  # Stem left, bottom, stem right, top.
 GATE = (3790, HIGH_LEDGE[1], 3930, 690)  # The exit arch.
@@ -138,6 +143,52 @@ def leaf_mat_spans():
             for p in terrain_spans(rows, one_way=True, drop_group='tutorial_leaf')]
 
 
+class LightPillar:
+    """A mossy stone pillar sunk in the pit, rising to its top while the lamp is lit."""
+    RISE_TIME = 1.1
+    STAGGER = .3  # Each pillar starts a little after the one before it.
+    SUNK = 22  # How far the mossy top peeks out of the floor while it waits.
+    THICKNESS = 14
+
+    def __init__(self, left, top, right, floor, delay=0.0):
+        self.left, self.right = left, right
+        self.raised, self.floor, self.delay = top, floor, delay
+        self.reset()
+
+    def reset(self):
+        self.progress = 0.0
+        self.wait = self.delay
+        self.dust_time = 0.0
+
+    @property
+    def sunk(self):
+        return self.floor + self.SUNK
+
+    @property
+    def top(self):
+        p = max(0.0, min(1.0, self.progress))
+        return self.sunk + (self.raised - self.sunk) * p * p * (3 - 2 * p)
+
+    def update(self, dt, lit):
+        if lit:
+            self.wait -= dt
+            if self.wait > 0:
+                return
+            dt = min(dt, -self.wait)
+            self.wait = 0.0
+            self.progress = min(1.0, self.progress + dt / self.RISE_TIME)
+        else:
+            self.wait = self.delay
+            self.progress = max(0.0, self.progress - dt / self.RISE_TIME)
+
+    def surface(self):
+        return Platform(self.left, self.top - self.THICKNESS, self.right, self.top, one_way=True)
+
+    def platform(self):
+        """Its top, solid once it stands clear of the pit floor."""
+        return self.surface() if self.top >= self.floor + 40 else None
+
+
 class TutorialStage(SpanTerrain, Level):
     is_tutorial = True  # Key hints and the wake-up belong here.
     gimmicks_enabled = True
@@ -168,7 +219,10 @@ class TutorialStage(SpanTerrain, Level):
         self.pool = ShapedWater(pool_polygon(self.platforms))
         self.water = [self.pool]
         self.lamp = StageDevice(*LAMP, '빛 등불', required_color='yellow')
-        self.light_slabs = [Platform(*slab, one_way=True) for slab in LIGHT_SLABS]
+        self.pillars = [LightPillar(left, top, right, PIT_FLOOR, i * LightPillar.STAGGER)
+                        for i, (left, top, right) in enumerate(LIGHT_PILLARS)]
+        self.moving = set()
+        self.dust_events = []  # (x, y, strength) puffs for the art to kick up.
         stem_left, bottom, stem_right, top = VINE
         self.vines = [Vine(stem_left, bottom, stem_right, top, 0, '오르는 덩굴', cap_right=HIGH_LEDGE[0] + 12)]
         self.lift_vines = []
@@ -196,6 +250,10 @@ class TutorialStage(SpanTerrain, Level):
         for device in self.devices:
             device.reset()
         self._vine_states = {}
+        for pillar in getattr(self, 'pillars', ()):
+            pillar.reset()
+        self.moving = set()
+        self.dust_events = []
         self.water_time = 0.0
         self.complete = False
         self.goal_index = 0
@@ -206,14 +264,46 @@ class TutorialStage(SpanTerrain, Level):
 
     def dynamic_platforms(self):
         result = [p for w in self.water if w.solid for p in w.frozen_platforms]
-        if self.lamp.active:
-            result += self.light_slabs
+        result += self.light_slabs
         for vine in self.vines:
             result += vine.grown_leaves()
         return result
 
     def collision_platforms(self):
         return self.platforms + self.thin_platforms + self.dynamic_platforms()
+
+    @property
+    def light_slabs(self):
+        """The pillars' tops that can be stood on right now."""
+        return [p for p in (pillar.platform() for pillar in self.pillars) if p is not None]
+
+    def _move_pillars(self, dt, player):
+        self.moving = set()
+        for pillar in self.pillars:
+            before = pillar.platform() or pillar.surface()
+            old_top = pillar.top
+            pillar.update(dt, self.lamp.active)
+            rise = pillar.top - old_top
+            if not rise:
+                continue
+            self.moving.add('pillar')
+            # Dust where the stone pushes out of the earth.
+            pillar.dust_time -= dt
+            if pillar.dust_time <= 0:
+                pillar.dust_time = .14
+                strength = 1.0 if rise > 0 else .6
+                for x in (pillar.left + 14, (pillar.left + pillar.right) / 2, pillar.right - 14):
+                    self.dust_events.append((x, pillar.floor, strength))
+            # Carry a character standing on it (or met by it on the way up).
+            if player is None or player.velocity_y > 0:
+                continue
+            over = before.left <= player.x < before.right and before not in player.ignored_platforms
+            standing = player.grounded and abs(player.bottom - old_top) <= 2
+            met = rise > 0 and old_top - 2 <= player.bottom <= pillar.top
+            if over and (standing or met) and pillar.platform() is not None:
+                player.y += pillar.top - player.bottom
+                player.velocity_y = 0.0
+                player.grounded = True
 
     def update(self, dt, player):
         for source in self.color_sources:
@@ -227,6 +317,7 @@ class TutorialStage(SpanTerrain, Level):
             vine.update(dt)
         if self.pool.has_blue:  # Without blue the water stands still.
             self.water_time += dt
+        self._move_pillars(dt, player)
         self.complete |= self.at_end(player)
         self.record_actions(player)
         self.advance_goals(player)
@@ -245,7 +336,7 @@ class TutorialStage(SpanTerrain, Level):
         # A lit lamp means yellow was held, even if switched and given within a frame.
         ('숫자키 3으로 보유 색을 노랑으로 전환하기', lambda self, p: p.color == 'yellow' or self.lamp.active),
         ('등불에 노랑 부여하기', lambda self, p: self.lamp.active),
-        ('빛 발판을 밟고 구덩이 건너기',
+        ('솟아오른 돌기둥을 밟고 구덩이 건너기',
          lambda self, p: self.stood_on_light and p.grounded and p.x >= GREEN_LEDGE[0]
          and abs(p.bottom - GREEN_LEDGE[1]) < 4),
         ('초록 새싹에서 초록 추출하기', lambda self, p: not self.sprout.active),

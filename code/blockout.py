@@ -40,6 +40,12 @@ class ForestBlockout:
     def update(self, dt, player=None):
         self.time += dt
         self.grass.update(dt, player)
+        # Dust a stage machine kicked up (the tutorial's rising pillars).
+        events = getattr(self.level, 'dust_events', None)
+        if events:
+            for x, y, strength in events:
+                self.dust.spawn(x, y, strength)
+            events.clear()
         self.dust.update(dt)
         self.ripples.update(dt, player, self.level)
         self.color_effects.update(dt)
