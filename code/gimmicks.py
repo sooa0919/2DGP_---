@@ -66,9 +66,9 @@ class LiftVine:
 
     Dormant, it is a small sprout like the climbing vine's. It takes green
     through the sprout, its stem, or the mat it carries, so it can be used
-    from on top of the mat. It has no climbing leaves. The platform keeps
-    the highest point it was pushed to, so it stays raised after the vine
-    withers.
+    from on top of the mat. It has no climbing leaves. When its green is
+    taken back it withers slowly and lowers the platform back to rest, so a
+    fall never strands the climb.
     """
     left: float
     bottom: float  # Ground under the stem.
@@ -84,6 +84,7 @@ class LiftVine:
     growth: float = 0.0
 
     GROW_TIME = 1.8
+    WITHER_TIME = 4.0  # Slower than growing: the mat sinks gently.
     BUD_HEIGHT = 70  # Clickable height of the dormant sprout.
 
     @property
@@ -134,11 +135,14 @@ class LiftVine:
         self.growth = 0.0
 
     def update(self, dt):
-        step = max(0.0, dt) / self.GROW_TIME
-        self.growth = min(1.0, self.growth + step) if self.active else max(0.0, self.growth - step)
+        dt = max(0.0, dt)
+        if self.active:
+            self.growth = min(1.0, self.growth + dt / self.GROW_TIME)
+        else:
+            self.growth = max(0.0, self.growth - dt / self.WITHER_TIME)
         if self.platform is not None:
             pushed = max(0.0, min(self.lift, self.reach - self.support))
-            self.platform.offset = max(self.platform.offset, self.platform.rest + pushed)
+            self.platform.offset = self.platform.rest + pushed
 
 
 @dataclass

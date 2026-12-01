@@ -52,8 +52,9 @@ class IllustratedLevel(Level):
         # Green climbing vines bridge the tall sections while retaining the
         # original jump physics. They grow when given green, wither without.
         self.vines = [Vine(550, 75, 630, 438, 0, '덩굴 1')]
-        # Bright vines under the middle leaf mats push them up and leave them
-        # raised: the way up to the hanging leaves under the great branch.
+        # Bright vines under the middle leaf mats push them up: the way up to
+        # the hanging leaves under the great branch. Taking the green back
+        # lets a mat sink slowly to where it started.
         # The third mat starts higher than a jump from the ground, so it is
         # reached from the second mat.
         self.leaves[2].rest = self.THIRD_MAT_RAISE
@@ -192,12 +193,12 @@ class IllustratedLevel(Level):
             return
         for leaf, before in zip(self.leaves, self._leaf_offsets):
             rise = leaf.offset - before
-            if rise <= 0 or player is None or getattr(player, 'level', None) is not self:
+            if not rise or player is None or getattr(player, 'level', None) is not self:
                 continue
             now, leaf.offset = leaf.offset, before
             spans = leaf.platforms()
             leaf.offset = now
-            # Carry a character standing on the rising mat, like the elevator.
+            # Carry a character standing on the moving mat, like the elevator.
             if player.velocity_y <= 0 and any(
                     p.left <= player.x < p.right and p not in player.ignored_platforms
                     and abs(player.bottom - p.surface_y(player.x)) <= 2 for p in spans):

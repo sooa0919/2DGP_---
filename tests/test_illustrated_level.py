@@ -413,16 +413,25 @@ class IllustratedStageTests(unittest.TestCase):
         raised = [p for p in leaf.platforms()]
         self.assertTrue(all(p in self.level.collision_platforms() for p in raised))
 
-    def test_raised_leaf_stays_up_after_the_vine_withers(self):
+    def test_raised_leaf_sinks_slowly_back_when_its_green_is_taken(self):
         vine, leaf = self.raise_leaf(0)
         self.tick(vine.GROW_TIME + .2)
+        top = self.player.bottom
         # Riding up, the mat underfoot takes the green back.
         x = (vine.left + vine.right) / 2
         self.assertTrue(self.colors.interact_at(x, self.player.bottom - 10, self.level, self.player))
         self.assertFalse(vine.active)
-        self.tick(vine.GROW_TIME + .2)
+        self.tick(vine.GROW_TIME)
+        # Slower than it rose: still on its way down, carrying the rider.
+        self.assertGreater(leaf.offset, leaf.rest)
+        self.assertLess(leaf.offset, leaf.rest + vine.lift)
+        self.assertTrue(self.player.grounded)
+        self.assertLess(self.player.bottom, top)
+        self.tick(vine.WITHER_TIME - vine.GROW_TIME + .2)
         self.assertEqual(vine.growth, 0)
-        self.assertEqual(leaf.offset, leaf.rest + vine.lift)
+        self.assertEqual(leaf.offset, leaf.rest)
+        self.assertTrue(self.player.grounded)
+        self.assertAlmostEqual(self.player.bottom, top - vine.lift, delta=3)
         self.level.reset()
         self.assertEqual(leaf.offset, 0)
 
