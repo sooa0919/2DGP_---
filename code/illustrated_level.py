@@ -191,6 +191,12 @@ class IllustratedLevel(SpanTerrain, Level):
                 player.grounded = True
         self._place_leaves()
 
+    @property
+    def next_level(self):
+        # The stages between are still to come: for now the forest leads to the temple.
+        from .temple_stage import TempleStage
+        return TempleStage
+
     goals = ('숲 깊은 곳의 출구 찾기',)
 
     @property

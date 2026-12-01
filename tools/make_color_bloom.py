@@ -73,6 +73,12 @@ def main():
     make(IllustratedLevel(),
          stitched(stage1, [f'stage_color_{i}.png' for i in range(4)], 4096, 1008),
          stitched(stage1, [f'objects_color_{i}.png' for i in range(4)], 4096, 1008), 1008)
+    from code import temple_stage as TP
+    temple = ROOT / 'image/background/temple'
+    count = len(list(temple.glob('terrain_?.png')))
+    make(TP.TempleStage(),
+         stitched(temple, [f'terrain_{i}.png' for i in range(count)], TP.WIDTH, TP.HEIGHT),
+         stitched(temple, [f'backwall_{i}.png' for i in range(count)], TP.WIDTH, TP.HEIGHT), TP.HEIGHT)
     tutorial = ROOT / 'image/background/tutorial'
     count = len(list(tutorial.glob('terrain_?.png')))
     make(T.TutorialStage(),

@@ -27,7 +27,14 @@ class ForestBlockout:
         self.palette_key_down = False
         self.diamonds = DiamondRenderer()
         # Each stage draws its own terrain and devices.
-        self.stage = (TutorialArt if getattr(level, 'art', None) == 'tutorial' else StageArt)(level)
+        art = getattr(level, 'art', None)
+        if art == 'temple':
+            from .temple_art import TempleArt
+            self.stage = TempleArt(level)
+        else:
+            self.stage = (TutorialArt if art == 'tutorial' else StageArt)(level)
+        # The temple has its own back wall and no falling leaves.
+        self.indoors = getattr(self.stage, 'covers_backdrop', False)
         self.door_effect = DoorEffectRenderer()
         self.lighting = ForestLighting()
         self.leaves = GameplayLeaves()
@@ -72,11 +79,13 @@ class ForestBlockout:
         self.stage.colored = self.colored
         self.stage.time = self.time
         self.leaves.colored = self.colored
-        for layer, rate in zip(self.color_layers if self.colored else self.layers, self.scroll_rates):
+        for layer, rate in zip(() if self.indoors else self.color_layers if self.colored else self.layers,
+                               self.scroll_rates):
             offset = round(camera_x * rate) % width
             for start in (-offset, width - offset):
                 layer.draw(start + width / 2, height / 2 - camera_y, width, height)
-        self.leaves.draw_background(camera_x, camera_y, self.time)
+        if not self.indoors:
+            self.leaves.draw_background(camera_x, camera_y, self.time)
         self.stage.draw_objects(camera_x, camera_y)
         if not self.colored:
             self.bloom.draw('props', camera_x, camera_y)
@@ -109,6 +118,10 @@ class ForestBlockout:
             self.grass.draw(camera_x, camera_y, colored=self.colored, near=(player.x, player.bottom))
         self.dust.draw(camera_x, camera_y, colored=self.colored)
         self.kick.draw(camera_x, camera_y, colored=self.colored)
-        self.leaves.draw_foreground(camera_x, camera_y, self.time)
+        if not self.indoors:
+            self.leaves.draw_foreground(camera_x, camera_y, self.time)
         # Color always glows on top, untouched by the forest shade.
         self.color_effects.draw(camera_x, camera_y)
+        finale = getattr(self.stage, 'draw_finale', None)
+        if finale is not None:
+            finale(camera_x, camera_y)

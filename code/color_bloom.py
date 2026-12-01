@@ -28,12 +28,14 @@ class Spot:
 
 
 def folder_for(level):
-    name = 'tutorial' if getattr(level, 'art', None) == 'tutorial' else 'stage1'
+    name = {'tutorial': 'tutorial', 'temple': 'temple'}.get(getattr(level, 'art', None), 'stage1')
     return IMAGE_ROOT / 'background' / name / 'bloom'
 
 
 def color_spots(level):
     """Where color spreads in `level`, and when."""
+    if getattr(level, 'art', None) == 'temple':
+        return temple_spots(level)
     if getattr(level, 'art', None) == 'tutorial':
         pool, lamp, sprout, vine = level.pool, level.lamp, level.sprout, level.vines[0]
         return [
@@ -67,6 +69,28 @@ def color_spots(level):
     fall, pool = level.water
     spots.append(Spot('waterfall', 420, 380, 230, 420, lambda: fall.has_blue))
     spots.append(Spot('pool', (pool.left + pool.right) / 2, 60, 170, 110, lambda: pool.has_blue))
+    return spots
+
+
+def temple_spots(level):
+    def middle(thing):
+        return (thing.left + thing.right) / 2, (thing.bottom + thing.top) / 2
+
+    crystal, sprout, pool, lamp, vine = level.sun_crystal, level.sprout, level.pool, level.lamp, level.vines[0]
+    mixer, seal, altar = level.mixer, level.seal, level.altar
+    spots = [
+        Spot('sun_crystal', *middle(crystal), 150, 130, lambda: crystal.active),
+        Spot('sprout', sprout.x, sprout.y, 140, 120, lambda: sprout.active),
+        Spot('pool', (pool.left + pool.right) / 2, 70, 230, 120, lambda: pool.has_blue),
+        Spot('brazier', *middle(lamp), 160, 150, lambda: lamp.active),
+        Spot('pillars', 2340, 260, 230, 220, lambda: lamp.active),
+        Spot('vine', (vine.left + vine.stem_right) / 2, (vine.bottom + vine.top) / 2, 150, 290, lambda: vine.active),
+        Spot('mixer', *middle(mixer), 160, 140, lambda: bool(mixer.slots)),
+        Spot('seal', *middle(seal), 150, 200, lambda: seal.active),
+        Spot('altar', altar.center[0], altar.center[1] + 60, 260, 230, lambda: altar.count > 0),
+    ]
+    for color, relic in level.relics.items():
+        spots.append(Spot(f'relic_{color}', *middle(relic), 150, 140, lambda r=relic: r.active))
     return spots
 
 

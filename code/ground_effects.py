@@ -19,8 +19,11 @@ class GrassField:
     SINK = 3  # Roots sit slightly inside the illustrated grass edge.
 
     def __init__(self, path=None):
-        path = path or IMAGE_ROOT / 'background/stage1/grass_tufts.json'
-        self.tufts = json.loads(path.read_text(encoding='utf-8'))
+        if path is False:  # A stage without grass (the temple's stone).
+            self.tufts = []
+        else:
+            path = path or IMAGE_ROOT / 'background/stage1/grass_tufts.json'
+            self.tufts = json.loads(path.read_text(encoding='utf-8'))
         for tuft in self.tufts:
             tuft['angle'] = 0.0
             tuft['speed'] = 0.0

@@ -26,8 +26,13 @@ class ForestLighting:
         image.opacify(1)
 
     def draw(self, level, camera_x, camera_y, time, colored=False):
+        # The shade lifts as the world gets its color back (the temple's end).
+        restored = getattr(level, 'restored', 0.0)
+        if restored:
+            self.shade.opacify(1 - .7 * restored)
         self.shade.draw(SCREEN_WIDTH/2, SCREEN_HEIGHT/2, SCREEN_WIDTH, SCREEN_HEIGHT)
-        sunray = self.sunray if colored else self.gray_sunray
+        self.shade.opacify(1)
+        sunray = self.sunray if colored or restored >= .5 else self.gray_sunray
         scroll = camera_x * .09 % 480
         for i in range(-1, 4):
             x = i*480 + 140 - scroll + math.sin(time*.35 + i*1.3)*28

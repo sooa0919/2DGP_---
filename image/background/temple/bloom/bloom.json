@@ -1,0 +1,110 @@
+{
+ "sun_crystal": {
+  "box": [
+   270,
+   5,
+   571,
+   266
+  ],
+  "props": true
+ },
+ "sprout": {
+  "box": [
+   680,
+   0,
+   961,
+   235
+  ],
+  "props": true
+ },
+ "pool": {
+  "box": [
+   2520,
+   0,
+   2981,
+   191
+  ],
+  "props": true
+ },
+ "brazier": {
+  "box": [
+   1900,
+   0,
+   2221,
+   291
+  ],
+  "props": true
+ },
+ "pillars": {
+  "box": [
+   2110,
+   40,
+   2571,
+   481
+  ],
+  "props": true
+ },
+ "vine": {
+  "box": [
+   1070,
+   30,
+   1371,
+   611
+  ],
+  "props": true
+ },
+ "mixer": {
+  "box": [
+   1200,
+   15,
+   1521,
+   296
+  ],
+  "props": true
+ },
+ "seal": {
+  "box": [
+   2595,
+   510,
+   2896,
+   911
+  ],
+  "props": true
+ },
+ "altar": {
+  "box": [
+   1440,
+   65,
+   1961,
+   526
+  ],
+  "props": true
+ },
+ "relic_green": {
+  "box": [
+   185,
+   485,
+   486,
+   766
+  ],
+  "props": true
+ },
+ "relic_yellow": {
+  "box": [
+   3055,
+   485,
+   3356,
+   766
+  ],
+  "props": true
+ },
+ "relic_blue": {
+  "box": [
+   3055,
+   110,
+   3356,
+   391
+  ],
+  "props": true
+ }
+}

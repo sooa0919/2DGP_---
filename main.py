@@ -18,6 +18,7 @@ from code.settings import SCREEN_HEIGHT, SCREEN_WIDTH
 from code.title import TitleScreen
 from code.loading import LoadingScreen
 from code.stage_wipe import StageWipe
+from code.ending import EndingScreen
 from code.settings_menu import SettingsMenu
 from code.audio import MusicManager
 from code.respawn import RespawnFade
@@ -91,6 +92,7 @@ def main():
         background = None
         hud = gear = None
         next_level = None  # Set when a stage is cleared.
+        ending = None  # The end of the game, after the temple's altar.
         previous = perf_counter()
         running = True
         while running:
@@ -131,6 +133,8 @@ def main():
                         previous = perf_counter()
                         dt = 0.0
                         break
+                elif ending is not None:
+                    ending.handle_event(event)
                 elif title is not None:
                     action = title.handle_event(event)
                     if action == 'quit':
@@ -204,7 +208,7 @@ def main():
                     dt = 0.0
                 loading.update(dt)
                 if loading.phase in ('in', 'done'):
-                    music.play('tutorial')
+                    music.play(getattr(level, 'music', 'tutorial'))
                 # Fading out of a cleared stage draws the stage itself below.
                 if loading.phase == 'loading' or (loading.phase == 'out' and title is not None):
                     clear_canvas()
@@ -248,6 +252,10 @@ def main():
                 next_level = following
                 player.keys.clear()
                 loading = StageWipe()  # Dark from the right, light again from the left.
+            elif (ending is None and following is None and getattr(level, 'is_final', False)
+                  and getattr(level, 'complete', False) is True):
+                player.keys.clear()
+                ending = EndingScreen()
             if hud and loading is None and not settings_open:
                 hud.update(dt, player, colors)
             target_x, target_y = (level.camera_target(player) if hasattr(level, 'camera_target')
@@ -274,6 +282,19 @@ def main():
                 if loading.done:
                     loading = None
             respawn.draw()
+            if ending is not None:
+                ending.update(dt)
+                ending.draw()
+                if ending.done:
+                    ending = None
+                    respawn.reset()
+                    title = TitleScreen(on_click=music.play_click)
+                    music.play('title')
+                    music.stop_machines()
+                    level = background = player = camera = colors = tutorial = hud = gear = next_level = None
+                    cursor.draw()
+                    pico2d.update_canvas()
+                    continue
             # The cursor lights up over anything that can take or give color.
             playing = (loading is None and not settings_open and not respawn.active
                        and not player.waking_up and (not tutorial or not tutorial.paused))

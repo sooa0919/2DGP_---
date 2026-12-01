@@ -5,7 +5,7 @@ from .settings import ROOT
 
 
 class MusicManager:
-    GAINS = {'title': 1.0, 'tutorial': 0.25}
+    GAINS = {'title': 1.0, 'tutorial': 0.25, 'temple': 0.3}
     CLICK_PATH = ROOT / 'sound/sound/ui_sound/UI_Click_Soft_Wood_V02.wav'
     # Soft grass steps and low steps through water (tools/make_step_sounds.py);
     # several takes avoid a mechanical repeat. Other footing is silent.
@@ -43,6 +43,7 @@ class MusicManager:
     TRACKS = {
         'title': ROOT / 'sound/sound/title_bgm/placidplace-fantasy-lucid-forestpart-two-49992.mp3',
         'tutorial': ROOT / 'sound/sound/bgm/stage_1.mp3',
+        'temple': ROOT / 'sound/sound/bgm/stage_4.ogg',
     }
 
     def __init__(self):
