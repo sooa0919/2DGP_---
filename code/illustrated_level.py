@@ -151,6 +151,19 @@ class IllustratedLevel(SpanTerrain, Level):
         self.door_effect.update(effect_dt, self.door, self.door_motion.opening_started)
         self.complete |= self.at_end(player)
 
+    WATERFALL_NEAR, WATERFALL_FAR = 250.0, 1300.0
+
+    def ambience(self, player):
+        """The running waterfall, louder as the character comes near it."""
+        fall = self.water[0]
+        if not fall.has_blue:
+            return {}
+        dx = max(fall.left - player.x, 0, player.x - fall.right)
+        dy = max(fall.bottom - player.y, 0, player.y - fall.top)
+        distance = (dx * dx + dy * dy) ** .5
+        near = 1 - (distance - self.WATERFALL_NEAR) / (self.WATERFALL_FAR - self.WATERFALL_NEAR)
+        return {'waterfall': max(.08, min(1.0, near)) ** 1.5}
+
     def _riding(self, leaf, player):
         if leaf is None or player is None or getattr(player, 'level', None) is not self or not player.grounded:
             return False

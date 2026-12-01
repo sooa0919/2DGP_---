@@ -26,11 +26,16 @@ class MusicManager:
     VINE_SOUNDS = {(kind, grow): ROOT / f'sound/sound/vine/{kind}_{"grow" if grow else "wither"}.wav'
                    for kind in ('vine', 'lift') for grow in (True, False)}
     VINE_GAIN = .55
-    # Stone grinding for the door, a creaking rope lift for the elevator:
-    # looped while the machine moves, then a stop thud when it settles.
+    # Stone grinding for the door and the tutorial's pillars, a steady gear
+    # rattle for the elevator: looped while the machine moves, then a stop
+    # thud when it settles (tools/make_machine_sounds.py).
+    MACHINE_GAINS = {'door': 1.0, 'elevator': .75, 'pillar': .85}
     MACHINE_SOUNDS = {(name, part): ROOT / f'sound/sound/machines/{name}_{part}.wav'
-                      for name in ('door', 'elevator') for part in ('loop', 'stop')}
-    MACHINE_GAINS = {'door': .7, 'elevator': .6}
+                      for name in MACHINE_GAINS for part in ('loop', 'stop')}
+    # Loops whose loudness the level sets each frame, such as a waterfall
+    # heard louder as the character comes near.
+    AMBIENCE_SOUNDS = {'waterfall': ROOT / 'sound/sound/machines/waterfall_loop.wav'}
+    AMBIENCE_GAINS = {'waterfall': .7}
     MACHINE_FADE_MS = 150
     COLOR_KINDS = {'extract': 'take', 'reclaim': 'take',
                    'deposit': 'give', 'give': 'give', 'switch': 'give'}
@@ -56,6 +61,9 @@ class MusicManager:
         self.color_sounds = {}
         self.machine_sounds = {}
         self.machine_channels = {}  # Machine name -> mixer channel of its running loop.
+        self.ambience_sounds = {}
+        self.ambience_channels = {}
+        self.ambience_levels = {}
 
     @property
     def effects_level(self):
@@ -83,6 +91,8 @@ class MusicManager:
             loop = self.machine_sounds.get((name, 'loop'))
             if loop is not None:
                 loop.set_volume(round(self.effects_level * self.MACHINE_GAINS[name] * 128 / 100))
+        for name in self.ambience_channels:
+            self._apply_ambience(name)
 
     def play_click(self, volume=None):
         if volume is not None:
@@ -180,10 +190,39 @@ class MusicManager:
                     self.machine_channels[name] = channel
 
     def stop_machines(self):
-        """Silence every machine loop at once, without its stop sound."""
-        for channel in self.machine_channels.values():
+        """Silence every machine and ambience loop at once, without a stop sound."""
+        for channel in list(self.machine_channels.values()) + list(self.ambience_channels.values()):
             pico2d.Mix_HaltChannel(channel)
         self.machine_channels.clear()
+        self.ambience_channels.clear()
+
+    def _apply_ambience(self, name):
+        sound = self.ambience_sounds.get(name)
+        if sound is not None:
+            level = self.ambience_levels.get(name, 0.0)
+            sound.set_volume(round(self.effects_level * self.AMBIENCE_GAINS[name] * level * 128 / 100))
+
+    def update_ambience(self, levels):
+        """Keep each ambience loop playing at its loudness (0..1); 0 or absent stops it."""
+        levels = {name: value for name, value in dict(levels).items() if value > 0 and name in self.AMBIENCE_GAINS}
+        for name in tuple(self.ambience_channels):
+            if name not in levels:
+                pico2d.Mix_FadeOutChannel(self.ambience_channels.pop(name), 400)
+        for name, value in levels.items():
+            self.ambience_levels[name] = min(1.0, value)
+            if name not in self.ambience_sounds:
+                try:
+                    self.ambience_sounds[name] = pico2d.load_wav(str(self.AMBIENCE_SOUNDS[name]))
+                except OSError:
+                    self.ambience_sounds[name] = None
+            sound = self.ambience_sounds[name]
+            if sound is None:
+                continue
+            self._apply_ambience(name)
+            if name not in self.ambience_channels:
+                channel = pico2d.Mix_PlayChannel(-1, sound.wav, -1)
+                if channel is not None and channel >= 0:
+                    self.ambience_channels[name] = channel
 
     def play_color(self, kind):
         name = self.COLOR_KINDS.get(kind)
@@ -227,7 +266,7 @@ class MusicManager:
 
     def close(self):
         if (self.click_sound is not None or self.footsteps or self.water_steps or self.jump_sound is not None
-                or any(self.color_sounds.values()) or any(self.machine_sounds.values())):
+                or any(self.color_sounds.values()) or any(self.machine_sounds.values()) or any(self.ambience_sounds.values())):
             pico2d.Mix_HaltChannel(-1)
             self.click_sound = None
             self.footsteps = None
@@ -236,6 +275,8 @@ class MusicManager:
             self.color_sounds = {}
             self.machine_sounds = {}
             self.machine_channels = {}
+            self.ambience_sounds = {}
+            self.ambience_channels = {}
         track = self.tracks.get(self.current)
         if track is not None:
             track.stop()

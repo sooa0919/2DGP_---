@@ -256,6 +256,18 @@ class IllustratedStageTests(unittest.TestCase):
         self.level.update(.1, self.player)
         self.assertEqual(self.level.moving, set())
 
+    def test_running_waterfall_is_heard_louder_up_close(self):
+        fall = self.level.water[0]
+        fall.has_blue = False
+        self.assertEqual(self.level.ambience(self.player), {})
+        fall.has_blue = True
+        self.player.x, self.player.y = fall.right + 50, 100
+        near = self.level.ambience(self.player)['waterfall']
+        self.player.x = fall.right + 1000
+        far = self.level.ambience(self.player)['waterfall']
+        self.assertEqual(near, 1.0)
+        self.assertLess(far, .2)
+
     def test_small_ground_contours_can_be_walked_without_invisible_walls(self):
         self.player.keys.add(pico2d.SDLK_d)
         self.tick(.7)

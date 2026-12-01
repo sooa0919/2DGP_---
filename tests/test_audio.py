@@ -105,3 +105,14 @@ class MachineSoundTests(unittest.TestCase):
             halt.assert_called_once_with(2)
             self.assertNotIn(str(music.MACHINE_SOUNDS[('elevator', 'stop')]), sounds)  # Never played.
             self.assertEqual(music.machine_channels, {})
+
+    def test_ambience_loops_at_the_level_given_and_fades_when_gone(self):
+        sound = Mock(wav='fall')
+        with patch('pico2d.load_wav', return_value=sound),              patch('pico2d.Mix_PlayChannel', return_value=5) as play,              patch('pico2d.Mix_FadeOutChannel') as fade:
+            music = MusicManager()
+            music.update_ambience({'waterfall': 1.0})
+            music.update_ambience({'waterfall': .5})
+            play.assert_called_once_with(-1, 'fall', -1)
+            sound.set_volume.assert_called_with(round(80 * music.AMBIENCE_GAINS['waterfall'] * .5 * 128 / 100))
+            music.update_ambience({})
+            fade.assert_called_once_with(5, 400)

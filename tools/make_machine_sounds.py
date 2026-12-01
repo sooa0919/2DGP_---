@@ -4,8 +4,10 @@ Door and elevator: a seamless loop that plays while the device moves, and a
 short stop sound when it settles.
   * door     - stone grinding against stone (the pack's stone push, pitched
                down and low-passed) over a deep rumble; it stops with a thud.
-  * elevator - a low wooden creak of the ropes and pulley over a soft
-               rolling rumble; it stops with a hollow wooden knock.
+  * elevator - a steady drrrr of gear and chain over a rolling rumble;
+               it stops with a hollow wooden knock.
+  * pillar   - the tutorial's stone pillars grinding up through the earth.
+And a waterfall loop for stage one's falls while they hold blue.
 Vines: a deep woody stretch and an earthy push instead of a bright rustle.
 The stem's low creak swells under a rumble of soil, with only a faint, dull
 leaf brush on top. Played backwards it is the withering sound.
@@ -101,34 +103,84 @@ def seamless(sound, overlap=.25):
     return np.concatenate([tail * (1 - ramp) + head * ramp, body])
 
 
-def door_loop(rng):
+def stone_grind(rng, pitch, length=3.0):
     stone = load(PACK / 'Materials/stone_push_long.wav')
-    grind = lowpass(repitch(stone, .75), 1300)
-    grind = np.concatenate([grind, grind[::-1]])  # Long enough for a 3s loop.
-    grind = fit(grind, 3.0)
-    loop = normalize(grind, 1) * .9 + rumble(3.0, 110, rng) * .4
-    return normalize(seamless(loop), .7)
+    grind = lowpass(repitch(stone, pitch), 1300)
+    grind = np.concatenate([grind, grind[::-1], grind])  # Long enough to loop.
+    return normalize(fit(grind, length), 1)
+
+
+def door_loop(rng):
+    loop = stone_grind(rng, .75) * .9 + rumble(3.0, 110, rng) * .4
+    return normalize(seamless(loop), .95)
 
 
 def door_stop():
     thud = lowpass(repitch(load(PACK / 'Weapons/harsh_thud.wav'), .6), 700)
     stone = lowpass(repitch(load(PACK / 'Materials/stone_push_short.wav'), .6), 600)
     mix = fit(thud, .7) + fit(stone, .7) * .35
-    return normalize(fade(mix, .004, .35), .8)
+    return normalize(fade(mix, .004, .35), .95)
+
+
+def rattle(length, rate, rng):
+    """A steady drrrr: quick, slightly uneven knocks of a gear and chain."""
+    n = int(length * RATE)
+    out = np.zeros(n)
+    click = lowpass(load(PACK / 'Materials/metal_blunt_tap.wav')[:int(.05 * RATE)], 1500)
+    wood = lowpass(load(PACK / 'Materials/wood_small_drop.wav')[:int(.05 * RATE)], 1000)
+    click = fade(click, .001, .03)
+    wood = fade(wood, .001, .03)
+    t = 0.0
+    k = 0
+    while t < length:
+        piece = click if k % 3 else wood
+        piece = repitch(piece, rng.uniform(.55, .7)) * rng.uniform(.6, 1.0)
+        i = int(t * RATE)
+        end = min(n, i + len(piece))
+        out[i:end] += piece[:end - i]
+        t += rng.uniform(.8, 1.2) / rate
+        k += 1
+    return normalize(out, 1)
 
 
 def elevator_loop(rng):
-    creak = lowpass(repitch(load(PACK / 'Environment/creaky_door_long.wav'), .62), 1100)
-    creak = fit(creak, 4.0)
-    loop = normalize(creak, 1) * .5 + rumble(4.0, 120, rng) * .6
-    return normalize(seamless(loop, .4), .6)
+    loop = rattle(3.0, 19, rng) * .8 + rumble(3.0, 150, rng) * .55
+    return normalize(seamless(loop, .3), .8)
 
 
 def elevator_stop():
     knock = lowpass(repitch(load(PACK / 'Materials/wood_small_hollow.wav'), .55), 900)
     thud = lowpass(repitch(load(PACK / 'Weapons/harsh_thud.wav'), .75), 600)
     mix = fit(knock, .6) + fit(thud, .6) * .5
-    return normalize(fade(mix, .003, .3), .75)
+    return normalize(fade(mix, .003, .3), .8)
+
+
+def pillar_loop(rng):
+    """A stone pillar pushing up through the earth: grinding, rumbling, pebbles."""
+    loop = stone_grind(rng, .6) * .8 + rumble(3.0, 90, rng) * .6
+    pebbles = rattle(3.0, 9, rng)
+    loop += highpass(pebbles, 300) * .25
+    return normalize(seamless(loop), .9)
+
+
+def pillar_stop():
+    thud = lowpass(repitch(load(PACK / 'Weapons/harsh_thud.wav'), .5), 600)
+    stone = lowpass(repitch(load(PACK / 'Materials/stone_push_short.wav'), .5), 700)
+    mix = fit(thud, .8) + fit(stone, .8) * .4
+    return normalize(fade(mix, .004, .4), .9)
+
+
+def waterfall_loop(rng):
+    """Falling water: a broad, soft roar with the babble of the splash below."""
+    length = 4.0
+    n = int(length * RATE)
+    roar = lowpass(rng.standard_normal(n), 2200, passes=2)
+    roar = highpass(roar, 120)
+    t = np.arange(n) / RATE
+    roar *= 1 + .12 * np.sin(2 * np.pi * .5 * t) + .06 * np.sin(2 * np.pi * 1.75 * t)
+    babble = fit(lowpass(load(PACK / 'Environment/water_babbling_loop.wav'), 3000), length)
+    loop = normalize(roar, 1) * .7 + normalize(babble, 1) * .6
+    return normalize(seamless(loop, .5), .8)
 
 
 def vine_grow(length, rng):
@@ -175,6 +227,9 @@ def main():
     save(MACHINES / 'door_stop.wav', door_stop())
     save(MACHINES / 'elevator_loop.wav', elevator_loop(rng))
     save(MACHINES / 'elevator_stop.wav', elevator_stop())
+    save(MACHINES / 'pillar_loop.wav', pillar_loop(rng))
+    save(MACHINES / 'pillar_stop.wav', pillar_stop())
+    save(MACHINES / 'waterfall_loop.wav', waterfall_loop(rng))
     # Durations match Vine.GROW_TIME and LiftVine.GROW_TIME.
     for name, length in (('vine', 1.0), ('lift', 1.9)):
         signal = vine_grow(length, rng)

@@ -213,6 +213,7 @@ def main():
             # Door and elevator sounds while they move; hushed while the game is paused.
             if machines_running:
                 music.update_machines(getattr(level, 'moving', ()))
+                music.update_ambience(level.ambience(player) if hasattr(level, 'ambience') else {})
             else:
                 music.stop_machines()
             if tutorial and loading is None and not settings_open and not respawn.active:
