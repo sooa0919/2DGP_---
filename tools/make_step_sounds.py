@@ -86,10 +86,15 @@ def water_step(n):
 
 
 def stone_step(n):
-    """A soft-soled step on the temple's stone: the pack's concrete step,
-    its click low-passed away, a touch lower and short."""
-    step = lowpass(load(PACK / f'Footsteps/foley_footstep_concrete_{n}.wav'), 2200)
-    return normalize(shape(repitch(step, .9), .22, attack=.004, release=.12), .45)
+    """A dull, heavy step on the temple's stone: the pack's concrete step
+    with its click low-passed away and pitched down, over a soft low thud."""
+    step = lowpass(repitch(load(PACK / f'Footsteps/foley_footstep_concrete_{n}.wav'), .8), 1100, passes=3)
+    thud = lowpass(repitch(load(PACK / 'Weapons/harsh_thud.wav'), .7 + .04 * n), 380, passes=3)
+    length = int(.24 * RATE)
+    mix = np.zeros(length)
+    mix[:min(length, len(step))] += step[:length] / max(1e-6, np.abs(step).max())
+    mix[:min(length, len(thud))] += thud[:length] / max(1e-6, np.abs(thud).max()) * .55
+    return normalize(shape(mix, .24, attack=.006, release=.14), .5)
 
 
 def main():

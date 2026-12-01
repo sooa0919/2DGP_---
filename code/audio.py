@@ -14,7 +14,7 @@ class MusicManager:
     FOOTSTEP_GAIN = .55
     WATER_STEP_GAIN = .6
     STONE_STEP_PATHS = [ROOT / f'sound/sound/steps/stone_{i}.wav' for i in range(1, 5)]
-    STONE_STEP_GAIN = .5
+    STONE_STEP_GAIN = .6
     # A soft rush of air as the cape lifts, over a push-off from the grass.
     JUMP_PATH = ROOT / 'sound/sound/ui_sound/400 Sounds Pack/Other/whoosh_1.wav'
     JUMP_GAIN = .3
