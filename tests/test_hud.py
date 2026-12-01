@@ -23,32 +23,56 @@ class ColorHUDTests(unittest.TestCase):
 
     def frame(self, dt=1 / 60):
         self.hud.update(dt, self.player, self.colors)
-        for image in [self.hud.socket, *self.hud.orbs.values(),
+        for image in [self.hud.socket, self.hud.big_socket, *self.hud.orbs.values(),
                       *self.hud.halos.values(), *self.hud.keys.values()]:
             image.draw.reset_mock()
         self.hud.draw(0, 0)
 
-    def test_empty_hands_show_three_empty_sockets_and_no_keys(self):
+    def test_empty_hands_show_a_big_middle_socket_two_small_ones_and_no_keys(self):
         self.frame()
-        self.assertEqual(self.drawn(self.hud.socket), 3)
+        self.assertEqual(self.drawn(self.hud.big_socket), 1)
+        self.assertEqual(self.drawn(self.hud.socket), 2)
         self.assertEqual(sum(self.drawn(o) for o in self.hud.orbs.values()), 0)
         self.assertEqual(sum(self.drawn(k) for k in self.hud.keys.values()), 0)
 
-    def test_held_color_glows_and_pops_in_while_others_wait_faintly(self):
+    def test_held_color_fills_the_middle_and_the_others_wait_either_side_with_keys(self):
         self.player.color = 'green'
         self.frame()
         self.assertEqual(self.drawn(self.hud.halos['green']), 1)
         first = self.hud.orbs['green'].draw.call_args.args[2]
         for _ in range(30):
             self.frame()
-        settled = self.hud.orbs['green'].draw.call_args.args[2]
+        x, y, settled = self.hud.orbs['green'].draw.call_args.args[:3]
         self.assertLess(first, settled)
         self.assertAlmostEqual(settled, self.hud.ORB)
-        self.assertEqual(self.drawn(self.hud.orbs['blue']), 1)
-        self.hud.orbs['blue'].opacify.assert_any_call(.3)
-        self.assertEqual(sum(self.drawn(k) for k in self.hud.keys.values()), 3)
+        self.assertAlmostEqual(x, self.hud.center[0])
+        # Blue (1) on the left, yellow (3) on the right, smaller, each with its key.
+        blue_x, _, blue_size = self.hud.orbs['blue'].draw.call_args.args[:3]
+        yellow_x = self.hud.orbs['yellow'].draw.call_args.args[0]
+        self.assertLess(blue_x, x)
+        self.assertGreater(yellow_x, x)
+        self.assertLess(blue_size, settled * .7)
+        self.assertEqual(self.drawn(self.hud.keys['blue']), 1)
+        self.assertEqual(self.drawn(self.hud.keys['yellow']), 1)
+        self.assertEqual(self.drawn(self.hud.keys['green']), 0)
 
-    def test_clicking_something_that_needs_a_color_blinks_that_socket_without_a_color_bubble(self):
+    def test_switching_slides_the_new_color_into_the_middle_growing(self):
+        self.player.color = 'blue'
+        for _ in range(40):
+            self.frame()
+        self.player.color = 'yellow'
+        self.frame()
+        x, _, size = self.hud.orbs['yellow'].draw.call_args.args[:3]
+        self.assertGreater(x, self.hud.center[0] + 5)  # Still on its way in from the right.
+        self.assertLess(size, self.hud.ORB)
+        for _ in range(40):
+            self.frame()
+        x, _, size = self.hud.orbs['yellow'].draw.call_args.args[:3]
+        self.assertAlmostEqual(x, self.hud.center[0], delta=.5)
+        self.assertAlmostEqual(size, self.hud.ORB, delta=.5)
+        self.assertLess(self.hud.orbs['blue'].draw.call_args.args[0], self.hud.center[0])
+
+    def test_clicking_something_that_needs_a_color_blinks_that_color_without_a_color_bubble(self):
         lamp = self.level.upper_lamp
         x, y = (lamp.left + lamp.right) / 2, (lamp.bottom + lamp.top) / 2
         self.player.x, self.player.y = x, y
@@ -56,7 +80,7 @@ class ColorHUDTests(unittest.TestCase):
         self.assertEqual(self.colors.refusal, ('needs', 'yellow', (x, y)))
         self.frame()
         self.assertFalse(hasattr(self.hud, 'bubble_image'))
-        self.assertEqual(self.drawn(self.hud.orbs['yellow']), 1)  # Only the blinking socket.
+        self.assertEqual(self.drawn(self.hud.orbs['yellow']), 1)  # Only the blinking one.
         self.assertEqual(self.hud.shake[0], ('yellow',))
         for _ in range(120):
             self.frame()

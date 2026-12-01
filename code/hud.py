@@ -1,10 +1,13 @@
-"""The color HUD: three sockets for the colors the character can hold,
-the stage's goals in the top left, and the settings cog in the top right.
+"""The color HUD: the held color in a big centre socket with the other two
+in small sockets either side, the stage's goals in the top left, and the
+settings cog in the top right.
 
-The sockets use no text. The held color's orb glows in its socket, the others wait
-as faint orbs with their 1-3 keycaps, and a refused click shakes the socket
-it is about (blinking the color something needs), and a give that cannot
-work puts a question mark bubble over the character's head.
+The sockets use no text. The held color's orb fills the centre socket and
+glows; the other two wait in the side sockets with their 1-3 keycaps, and
+pressing one slides that orb into the middle, growing, while the old one
+shrinks out to the side. A refused click shakes the orb it is about
+(blinking the color something needs), and a give that cannot work puts a
+question mark bubble over the character's head.
 """
 import math
 
@@ -15,12 +18,19 @@ COLORS = ('blue', 'green', 'yellow')
 
 
 class ColorHUD:
-    SOCKET = 68
-    ORB = 42
-    KEY = 26
-    HALO = 112
-    SPACING = 80
-    TOP_MARGIN = 54
+    BIG = 92  # Centre socket, for the held color.
+    SMALL = 56  # Side sockets, for the other two.
+    GAP = 10  # Between the centre socket and each side one.
+    # Each orb fills its socket's hollow (tools/make_hud.py): the hollow's
+    # diameter and how far its centre sits above the socket's, as fractions
+    # of the socket; the orb's own body is 60/64 of its image.
+    BIG_HOLLOW, BIG_LIFT = 40 / 64, 1.5 / 64
+    SMALL_HOLLOW, SMALL_LIFT = 22.8 / 40, 1.5 / 40
+    ORB_FILL = 1.04 / (60 / 64)  # A hair over the hollow, so no dark ring shows.
+    KEY = 24
+    HALO = 150
+    TOP_MARGIN = 58
+    SLIDE_RATE = 14.0  # How fast orbs glide to a new slot.
     POP_TIME = .3
     SHAKE_TIME = .45
     BUBBLE_TIME = 1.4
@@ -31,6 +41,7 @@ class ColorHUD:
         self.level = level
         self.goals = GoalPanel(level) if level is not None else None
         self.socket = load_smooth_image(str(folder / 'hud_socket.png'))
+        self.big_socket = load_smooth_image(str(folder / 'hud_socket_big.png'))
         self.orbs = {c: load_smooth_image(str(folder / f'hud_orb_{c}.png')) for c in COLORS}
         self.halos = {c: load_smooth_image(str(folder / f'hud_halo_{c}.png')) for c in COLORS}
         self.keys = {c: load_smooth_image(str(folder / f'hud_key_{i + 1}.png')) for i, c in enumerate(COLORS)}
@@ -43,13 +54,40 @@ class ColorHUD:
         self.pop_age = self.POP_TIME
         self.refusal_serial = 0
         self.shake = None  # (colors it shakes, age)
-        self.needed = None  # (color something asked for, age): its socket blinks.
+        self.needed = None  # (color something asked for, age): its orb blinks.
         self.question = None  # Age of the puzzled bubble over the character's head.
         self.head = None  # World point just above the character's head.
+        self.places = {}  # Color -> its orb's (x, y, size) as drawn, gliding to its slot.
+
+    @property
+    def center(self):
+        return SCREEN_WIDTH / 2, SCREEN_HEIGHT - self.TOP_MARGIN
+
+    def slot_center(self, slot):
+        """Socket centre of slot -1 (left), 0 (middle) or 1 (right)."""
+        x, y = self.center
+        return x + slot * ((self.BIG + self.SMALL) / 2 + self.GAP), y
+
+    def orb_place(self, slot):
+        """Where an orb sits in a slot's hollow, and how big it is drawn."""
+        x, y = self.slot_center(slot)
+        socket, hollow, lift = ((self.BIG, self.BIG_HOLLOW, self.BIG_LIFT) if slot == 0
+                                else (self.SMALL, self.SMALL_HOLLOW, self.SMALL_LIFT))
+        return x, y + socket * lift, socket * hollow * self.ORB_FILL
+
+    def slots(self):
+        """Each color's slot: the held one in the middle, the others either side in key order."""
+        if self.held is None:
+            return {}
+        others = [c for c in COLORS if c != self.held]
+        return {self.held: 0, others[0]: -1, others[1]: 1}
+
+    @property
+    def ORB(self):
+        return self.orb_place(0)[2]
 
     def socket_center(self, index):
-        # Centred along the top of the screen.
-        return SCREEN_WIDTH / 2 + (index - 1) * self.SPACING, SCREEN_HEIGHT - self.TOP_MARGIN
+        return self.slot_center(index - 1)
 
     def update(self, dt, player, colors):
         self.time += dt
@@ -58,8 +96,16 @@ class ColorHUD:
         if self.goals is not None:
             self.goals.update(dt)
         if player.color != self.held:
+            if self.held is None:
+                self.pop_age = 0.0  # The first color pops into the middle.
+                self.places = {}
             self.held = player.color
-            self.pop_age = 0.0
+        # Orbs glide toward their slots, growing into the middle or shrinking out.
+        follow = 1 - math.exp(-self.SLIDE_RATE * max(dt, 0))
+        for color, slot in self.slots().items():
+            goal = self.orb_place(slot)
+            now = self.places.get(color, goal)
+            self.places[color] = tuple(n + (g - n) * follow for n, g in zip(now, goal))
         serial = getattr(colors, 'refusal_serial', 0)
         if serial != self.refusal_serial:
             self.refusal_serial = serial
@@ -92,7 +138,8 @@ class ColorHUD:
         return 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2
 
     def shake_offset(self, color):
-        if self.shake is None or color not in self.shake[0]:
+        if self.shake is None or (color not in self.shake[0]
+                                  and not (color == 'all' and len(self.shake[0]) == len(COLORS))):
             return 0.0
         t = self.shake[1] / self.SHAKE_TIME
         return math.sin(self.shake[1] * 55) * 6 * (1 - t)
@@ -100,37 +147,54 @@ class ColorHUD:
     def draw(self, camera_x, camera_y=0):
         if self.goals is not None:
             self.goals.draw()
-        for index, color in enumerate(COLORS):
-            x, y = self.socket_center(index)
-            x += self.shake_offset(color)
-            self.socket.draw(x, y, self.SOCKET, self.SOCKET)
-            orb = self.orbs[color]
-            if color == self.held:
-                pulse = .5 + .5 * math.sin(self.time * 2.4)
-                halo = self.halos[color]
-                halo.opacify(.45 + .2 * pulse)
-                halo.draw(x, y, self.HALO, self.HALO)
-                halo.opacify(1.0)
-                size = self.ORB * self.pop(self.pop_age / self.POP_TIME)
-                orb.draw(x, y + 1.5 * math.sin(self.time * 2.4), size, size)
+        slots = self.slots()
+        by_slot = {slot: color for color, slot in slots.items()}
+        for slot in (-1, 0, 1):
+            x, y = self.slot_center(slot)
+            # A socket shakes with its orb; empty ones when everything does.
+            x += self.shake_offset(by_slot.get(slot, 'all'))
+            if slot == 0:
+                self.big_socket.draw(x, y, self.BIG, self.BIG)
             else:
-                needed = self.needed is not None and self.needed[0] == color
-                if needed:
-                    # Blink the socket of the color something just asked for.
-                    orb.opacify(.25 + .55 * abs(math.sin(self.needed[1] * 7)))
-                    orb.draw(x, y, self.ORB * .85, self.ORB * .85)
-                elif self.held is not None:
-                    orb.opacify(.3)
-                    orb.draw(x, y, self.ORB * .78, self.ORB * .78)
+                self.socket.draw(x, y, self.SMALL, self.SMALL)
+        if self.held is None:
+            if self.needed is not None:
+                # Blink, in the middle, the color something just asked for.
+                color, age = self.needed
+                x, y, size = self.orb_place(0)
+                orb = self.orbs[color]
+                orb.opacify(.2 + .5 * abs(math.sin(age * 7)))
+                orb.draw(x + self.shake_offset(color), y, size, size)
                 orb.opacify(1.0)
-            if self.held is not None:
-                # Number keys switch the held color.
-                key = self.keys[color]
-                key.opacify(1.0 if color == self.held else .7)
-                key.draw(x + 23, y - 26, self.KEY, self.KEY)
-                key.opacify(1.0)
+        else:
+            # Side orbs first, then the held one over them as it slides in.
+            for color in sorted(slots, key=lambda c: slots[c] == 0):
+                self.draw_orb(color, slots[color])
         if self.question is not None and self.head is not None:
             self.draw_question(camera_x, camera_y)
+
+    def draw_orb(self, color, slot):
+        x, y, size = self.places.get(color, self.orb_place(slot))
+        x += self.shake_offset(color)
+        orb = self.orbs[color]
+        if slot == 0:
+            pulse = .5 + .5 * math.sin(self.time * 2.4)
+            halo = self.halos[color]
+            halo.opacify(.4 + .2 * pulse)
+            glow = self.HALO * size / self.ORB
+            halo.draw(x, y, glow, glow)
+            halo.opacify(1.0)
+            size *= self.pop(self.pop_age / self.POP_TIME)
+            orb.draw(x, y + 1.2 * math.sin(self.time * 2.4), size, size)
+            return
+        needed = self.needed is not None and self.needed[0] == color
+        orb.opacify(.35 + .6 * abs(math.sin(self.needed[1] * 7)) if needed else .9)
+        orb.draw(x, y, size, size)
+        orb.opacify(1.0)
+        # The number key that brings this color to the middle.
+        key = self.keys[color]
+        sx, sy = self.slot_center(slot)
+        key.draw(sx + self.SMALL * .36, sy - self.SMALL * .36, self.KEY, self.KEY)
 
     def draw_question(self, camera_x, camera_y):
         age = self.question

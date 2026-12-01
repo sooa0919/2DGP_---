@@ -1,8 +1,9 @@
 """Color HUD art in the same inked, parchment style as the key icons.
 
-* hud_socket: a round parchment socket with a dark hollow and two small
-  leaves, one per color the character can hold.
-* hud_orb_<color>: a glossy color orb that sits in a socket.
+* hud_socket_big: the centre socket for the held color, with a leafy wreath;
+  hud_socket: the small side sockets for the other two colors.
+* hud_orb_<color>: a glossy orb that fills a socket's hollow, with something
+  of its color inside (waves, bubbles and a droplet; a sprout; a sun).
 * hud_halo_<color>: a soft light around the held orb.
 * hud_key_<n>: small number keycaps for switching colors.
 * hud_question: a parchment speech bubble with a question mark, over a
@@ -43,39 +44,143 @@ def small_leaf(image, size, tip, base, width):
     paint(image, INK, ring(shape, SS // 2 + 1))
 
 
-def socket():
-    size = (56, 56)
-    image = Image.new('RGBA', (size[0] * SS, size[1] * SS), (0, 0, 0, 0))
-    # Two leaves tucked under the lower rim.
-    small_leaf(image, size, (4, 46), (20, 42), 5)
-    small_leaf(image, size, (52, 46), (36, 42), 5)
-    rim = ellipse(size, (6, 5, 50, 49))
+def socket(big=False):
+    """A round parchment socket around a dark hollow. The big one (for the
+    held color) has a leafy wreath; the small ones two tucked leaves."""
+    n = 64 if big else 40
+    size = (n, n)
+    image = Image.new('RGBA', (n * SS, n * SS), (0, 0, 0, 0))
+    k = n / 56
+    if big:
+        # Small leaves fanning out along the lower rim, and two at the top.
+        for a, turn in ((150, .35), (178, .35), (206, .35), (334, -.35), (2, -.35), (30, -.35)):
+            r = math.radians(a)
+            base = (n / 2 + math.cos(r) * n * .4, n / 2 + math.sin(r) * n * .4)
+            tip = (n / 2 + math.cos(r + turn) * n * .5, n / 2 + math.sin(r + turn) * n * .5)
+            small_leaf(image, size, tip, base, 3.6 * k)
+        for side in (-1, 1):
+            small_leaf(image, size, (n / 2 + side * 14 * k, 2.5 * k), (n / 2 + side * 3 * k, 7 * k), 3.4 * k)
+    else:
+        small_leaf(image, size, (4 * k, 46 * k), (20 * k, 42 * k), 5 * k)
+        small_leaf(image, size, (52 * k, 46 * k), (36 * k, 42 * k), 5 * k)
+    rim = ellipse(size, (6 * k, 5 * k, n - 6 * k, n - 5 * k))
     paint(image, SIDE, rim)
-    face = ellipse(size, (6, 4, 50, 46))
+    face = ellipse(size, (6 * k, 4 * k, n - 6 * k, n - 8 * k))
     paint(image, FACE, face)
     paint(image, FACE_LIGHT, ImageChops.subtract(face, ImageChops.offset(face, 2 * SS, 2 * SS)), 230)
-    hollow = ellipse(size, (12, 10, 44, 42))
-    paint(image, (92, 84, 66), hollow, 200)
-    # Inner shadow: the hollow is deeper at the top.
+    if big:  # Little studs around the rim, like a carved setting.
+        d = ImageDraw.Draw(image)
+        c, rr = n / 2, n / 2 - 8.2 * k
+        for a in range(0, 360, 30):
+            r = math.radians(a + 15)
+            x, y = c + math.cos(r) * rr, c - 1.5 * k + math.sin(r) * rr
+            d.ellipse([(x - .9) * SS, (y - .9) * SS, (x + .9) * SS, (y + .9) * SS], fill=SIDE_DARK + (255,))
+    hollow = ellipse(size, HOLLOW_BIG if big else HOLLOW_SMALL)
+    paint(image, (92, 84, 66), hollow, 210)
     paint(image, (52, 46, 36), ImageChops.subtract(hollow, ImageChops.offset(hollow, 0, 3 * SS)), 160)
     paint(image, INK, ring(hollow, SS // 2), 200)
     paint(image, INK, ring(rim, SS // 2 + 1))
     return finish(image, size)
 
 
+# The hollow each orb fills, in socket coordinates (64 and 40 px sockets).
+HOLLOW_BIG = (12, 10.5, 52, 50.5)
+HOLLOW_SMALL = (8.6, 7.1, 31.4, 29.9)
+
+
+def radial(size, center, radius, inner, outer, power=1.0):
+    import numpy as np
+    W, H = size[0] * SS, size[1] * SS
+    yy, xx = np.mgrid[0:H, 0:W]
+    t = np.clip(np.hypot(xx - center[0] * SS, yy - center[1] * SS) / (radius * SS), 0, 1) ** power
+    rgb = np.array(inner, float) * (1 - t[..., None]) + np.array(outer, float) * t[..., None]
+    out = np.zeros((H, W, 4), np.uint8)
+    out[..., :3] = rgb.astype(np.uint8)
+    out[..., 3] = 255
+    return Image.fromarray(out, 'RGBA')
+
+
 def orb(color):
-    size = (40, 40)
+    """A glossy orb that fills its socket, with something of its color inside:
+    waves and bubbles for blue, a sprout for green, a sun for yellow."""
+    n = 64
+    size = (n, n)
     base, light, dark = ORB_COLORS[color]
-    image = Image.new('RGBA', (size[0] * SS, size[1] * SS), (0, 0, 0, 0))
-    body = ellipse(size, (4, 4, 36, 36))
-    paint(image, base, body)
-    # Shade the lower right, light the upper left: a little sphere.
-    paint(image, dark, ImageChops.subtract(body, ImageChops.offset(body, -5 * SS, -5 * SS))
-          .filter(ImageFilter.GaussianBlur(2 * SS)), 230)
-    lit = ellipse(size, (8, 7, 26, 23)).filter(ImageFilter.GaussianBlur(3 * SS))
-    paint(image, light, ImageChops.multiply(lit, body), 230)
-    paint(image, (255, 255, 255), ellipse(size, (11, 10, 18, 16)), 235)
-    paint(image, (255, 255, 255), ellipse(size, (24, 26, 27, 29)), 150)
+    body = ellipse(size, (2, 2, n - 2, n - 2))
+    sphere = radial(size, (n * .38, n * .34), n * .72, light, dark, 1.1)
+    image = Image.new('RGBA', (n * SS, n * SS), (0, 0, 0, 0))
+    image.paste(sphere, (0, 0), body)
+    detail = Image.new('RGBA', image.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(detail)
+
+    def P(x, y):
+        return x * SS, y * SS
+
+    if color == 'blue':
+        below = mask(size)
+        ImageDraw.Draw(below).polygon([P(x, 40 + 2.4 * math.sin(x / 5.5)) for x in range(0, n + 1, 2)]
+                                      + [P(n, n), P(0, n)], fill=255)
+        paint(detail, (30, 90, 170), below, 80)
+        for row, (y, amp, alpha) in enumerate(((40, 2.4, 190), (47, 2.0, 150), (54, 1.6, 120))):
+            pts = [P(x, y + amp * math.sin(x / 5.5 + row * 1.3)) for x in range(0, n + 1, 2)]
+            d.line(pts, fill=(225, 245, 255, alpha), width=round(1.6 * SS), joint='curve')
+        for bx, by, r in ((20, 31, 2.6), (26, 22, 1.8), (44, 28, 2.2), (38, 14, 1.4), (48, 37, 1.5)):
+            d.ellipse([*P(bx - r, by - r), *P(bx + r, by + r)], outline=(235, 250, 255, 220), width=round(.9 * SS))
+            d.ellipse([*P(bx - r * .5, by - r * .6), *P(bx - r * .1, by - r * .2)], fill=(255, 255, 255, 230))
+        # A droplet at the heart.
+        drop = mask(size)
+        pts = []
+        for j in range(25):
+            a = j / 24 * 2 * math.pi
+            r = 6.5 * (1 - .55 * max(0.0, math.cos(a)) ** 3)
+            pts.append(P(33 + math.sin(a) * r * .95, 30 - math.cos(a) * r * 1.2))
+        pts = [P(33, 18)] + pts[3:-3]
+        ImageDraw.Draw(drop).polygon(pts, fill=255)
+        paint(detail, (200, 238, 255), drop, 230)
+        paint(detail, (40, 110, 190), ring(drop, SS // 2 + 1), 230)
+        d.ellipse([*P(30, 27), *P(32.5, 31)], fill=(255, 255, 255, 240))
+    elif color == 'green':
+        stem = [(32, 60), (31, 50), (33, 41), (32, 33), (30, 27)]
+        d.line([P(*q) for q in stem], fill=(40, 105, 45, 255), width=round(2.6 * SS), joint='curve')
+        for tip, base_pt, w in (((13, 31), (31, 41), 5.5), ((51, 25), (33, 35), 6), ((22, 15), (30, 28), 4.2)):
+            leaf = mask(size)
+            ImageDraw.Draw(leaf).polygon([P(x, y) for x, y in leaf_outline(tip, base_pt, w)], fill=255)
+            paint(detail, (150, 225, 110), leaf)
+            paint(detail, (215, 250, 175), ImageChops.subtract(leaf, ImageChops.offset(leaf, SS, SS)), 220)
+            paint(detail, (40, 105, 45), ring(leaf, SS // 2 + 1), 230)
+            d.line([P(*tip), P(*base_pt)], fill=(80, 150, 70, 255), width=SS)
+        for mx, my, r in ((17, 46, 1.6), (47, 47, 1.3), (45, 13, 1.2), (12, 20, 1.0)):
+            d.ellipse([*P(mx - r, my - r), *P(mx + r, my + r)], fill=(235, 255, 200, 230))
+    else:
+        c = (32, 33)
+        rays = mask(size)
+        rd = ImageDraw.Draw(rays)
+        for k2 in range(12):
+            a = k2 * math.pi / 6 + .2
+            long = 25 if k2 % 2 == 0 else 19
+            rd.polygon([P(c[0] + math.cos(a - .13) * 11, c[1] + math.sin(a - .13) * 11),
+                        P(c[0] + math.cos(a) * long, c[1] + math.sin(a) * long),
+                        P(c[0] + math.cos(a + .13) * 11, c[1] + math.sin(a + .13) * 11)], fill=255)
+        paint(detail, (255, 248, 200), rays.filter(ImageFilter.GaussianBlur(SS * .6)), 190)
+        core = ellipse(size, (c[0] - 11, c[1] - 11, c[0] + 11, c[1] + 11))
+        paint(detail, (255, 236, 140), core.filter(ImageFilter.GaussianBlur(SS * 2)), 255)
+        sun = ellipse(size, (c[0] - 7, c[1] - 7, c[0] + 7, c[1] + 7))
+        paint(detail, (255, 252, 225), sun, 255)
+        paint(detail, (230, 160, 40), ring(sun, SS // 2 + 1), 200)
+        for sx, sy, r in ((47, 17, 4.5), (17, 47, 3.2), (49, 46, 2.4)):
+            star = [P(sx, sy - r), P(sx + r * .25, sy - r * .25), P(sx + r, sy), P(sx + r * .25, sy + r * .25),
+                    P(sx, sy + r), P(sx - r * .25, sy + r * .25), P(sx - r, sy), P(sx - r * .25, sy - r * .25)]
+            d.polygon(star, fill=(255, 255, 240, 240))
+    clipped = Image.new('RGBA', image.size, (0, 0, 0, 0))
+    clipped.paste(detail, (0, 0), ImageChops.multiply(detail.getchannel('A'), body))
+    image.alpha_composite(clipped)
+    # Depth: a dark rim low on the right, then the gloss on top.
+    paint(image, dark, ImageChops.multiply(ImageChops.subtract(body, ImageChops.offset(body, -4 * SS, -4 * SS))
+                                           .filter(ImageFilter.GaussianBlur(2 * SS)), body), 200)
+    gloss = ellipse(size, (10, 6, 34, 22)).filter(ImageFilter.GaussianBlur(2.5 * SS))
+    paint(image, (255, 255, 255), ImageChops.multiply(gloss, body), 120)
+    paint(image, (255, 255, 255), ellipse(size, (14, 9, 22, 15)), 235)
+    paint(image, (255, 255, 255), ellipse(size, (44, 48, 48, 52)), 140)
     paint(image, INK, ring(body, SS // 2 + 1))
     return finish(image, size)
 
@@ -184,6 +289,7 @@ def goal_marks():
 def main():
     FOLDER.mkdir(parents=True, exist_ok=True)
     socket().save(FOLDER / 'hud_socket.png')
+    socket(big=True).save(FOLDER / 'hud_socket_big.png')
     for color in ORB_COLORS:
         orb(color).save(FOLDER / f'hud_orb_{color}.png')
         halo(color).save(FOLDER / f'hud_halo_{color}.png')
